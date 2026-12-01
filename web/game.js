@@ -354,8 +354,8 @@
       this.hoveredDeleteSegment = null;
       this._renderedSlotCount = -1;
 
-      // 5주차(35일) 우측 상단 게임 로고 이스터에그 상태
-      this.easterEggUnlockWeek = 5;
+      // 3주차(21일) 우측 상단 게임 로고 이스터에그 상태
+      this.easterEggUnlockWeek = 3;
       this.easterEggClaimed = false;
       this.isHoveringEasterEgg = false;
       this.isEasterEggReward = false;
@@ -2422,22 +2422,22 @@
     }
 
     /**
-     * 5주차(35일) 맵 확장 영역 맨 우측 상단의 이스터에그 로고 영역 반환
+     * 3주차(21일) 맵 확장 영역 맨 우측 상단의 이스터에그 로고 영역 반환
      */
     getEasterEggRect() {
       if (!this.playArea || this.playArea.expansionWeek < this.easterEggUnlockWeek) {
         return null;
       }
-      const factor5 = Math.pow(1 + CONFIG.simulation.mapExpansionRate, this.easterEggUnlockWeek);
-      const week5W = Math.round(CONFIG.playArea.width * factor5);
-      const week5H = Math.round(CONFIG.playArea.height * factor5);
-      const maxX5 = this.playArea.centerX + week5W * 0.5;
-      const minY5 = this.playArea.centerY - week5H * 0.5;
+      const unlockFactor = Math.pow(1 + CONFIG.simulation.mapExpansionRate, this.easterEggUnlockWeek);
+      const unlockW = Math.round(CONFIG.playArea.width * unlockFactor);
+      const unlockH = Math.round(CONFIG.playArea.height * unlockFactor);
+      const maxX = this.playArea.centerX + unlockW * 0.5;
+      const minY = this.playArea.centerY - unlockH * 0.5;
 
       const size = 58;
       const padding = 20;
-      const x = maxX5 - size - padding;
-      const y = minY5 + padding;
+      const x = maxX - size - padding;
+      const y = minY + padding;
       return {
         x,
         y,
@@ -2462,18 +2462,18 @@
     triggerEasterEggReward() {
       if (this.isGameOver || this.isRewardModalOpen) return;
       if (this.easterEggClaimed) {
-        this.showToast('5주차 숨겨진 노드라인 로고 보급을 이미 수령했습니다.');
+        this.showToast('3주차 숨겨진 노드라인 로고 보급을 이미 수령했습니다.');
         this.sfx.play('click');
         return;
       }
 
       this.easterEggClaimed = true;
       this.isHoveringEasterEgg = false;
-      this.logEvent('[이스터에그] 5주차 구역 우측 상단의 숨겨진 노드라인 로고 발견!');
+      this.logEvent('[이스터에그] 3주차 구역 우측 상단의 숨겨진 노드라인 로고 발견!');
       this.openWeeklyRewardModal(this.playArea.expansionWeek, {
         isEasterEgg: true,
         badgeText: '이스터에그 발견 · 특별 보급',
-        descText: '5주차(35일) 맵 우측 상단의 숨겨진 노드라인 로고를 발견했습니다! 보급 자원을 1가지 선택하세요.'
+        descText: '3주차(21일) 맵 우측 상단의 숨겨진 노드라인 로고를 발견했습니다! 보급 자원을 1가지 선택하세요.'
       });
     }
 
@@ -2788,7 +2788,7 @@
     }
 
     /**
-     * 5주차(35일) 맵 확장 영역 맨 우측 상단에 숨겨진 노드라인 로고 이스터에그 렌더링
+     * 3주차(21일) 맵 확장 영역 맨 우측 상단에 숨겨진 노드라인 로고 이스터에그 렌더링
      */
     renderEasterEggLogo(ctx) {
       const rect = this.getEasterEggRect();
