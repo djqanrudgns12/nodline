@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.2.2 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.2.3 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.2.2';
+  const APP_VERSION = '1.2.3';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -353,6 +353,14 @@
       this.isDeleteMode = false;
       this.hoveredDeleteSegment = null;
       this._renderedSlotCount = -1;
+
+      // 5주차(35일) 우측 상단 게임 로고 이스터에그 상태
+      this.easterEggUnlockWeek = 5;
+      this.easterEggClaimed = false;
+      this.isHoveringEasterEgg = false;
+      this.isEasterEggReward = false;
+      this.easterEggLogoImg = new Image();
+      this.easterEggLogoImg.src = 'icons/icon-192x192.png';
       this.canvasFontFamily = '"Pretendard", sans-serif';
       this.canvasMonoFontFamily = '"JetBrains Mono", monospace';
 
@@ -540,6 +548,9 @@
       this.isEKeyDown = false;
       this.endpointChordUsed = false;
       this.endpointPingBursts = [];
+      this.easterEggClaimed = false;
+      this.isHoveringEasterEgg = false;
+      this.isEasterEggReward = false;
       this.isDeleteMode = false;
       this.hoveredDeleteSegment = null;
       const btnLast = document.getElementById('btnToolLastStation');
@@ -2387,17 +2398,20 @@
       }
     }
 
-    openWeeklyRewardModal(weekNum) {
+    openWeeklyRewardModal(weekNum, options = {}) {
       if (this.isGameOver) return;
       this.cancelConnecting();
       this.isRewardModalOpen = true;
+      this.isEasterEggReward = Boolean(options.isEasterEgg);
 
       const badge = document.getElementById('weeklyRewardBadge');
-      if (badge) badge.textContent = `제 ${weekNum}주차 도시 보급`;
+      if (badge) {
+        badge.textContent = options.badgeText || `제 ${weekNum}주차 도시 보급`;
+      }
 
       const desc = document.getElementById('weeklyRewardDesc');
       if (desc) {
-        desc.textContent = '도시 구역이 1/6 확장되었습니다. 추가할 자원을 1가지 선택하세요.';
+        desc.textContent = options.descText || '도시 구역이 1/6 확장되었습니다. 추가할 자원을 1가지 선택하세요.';
       }
 
       const modal = document.getElementById('weeklyRewardModal');
@@ -2405,6 +2419,62 @@
 
       this.sfx.play('connect');
       this.refreshCursor();
+    }
+
+    /**
+     * 5주차(35일) 맵 확장 영역 맨 우측 상단의 이스터에그 로고 영역 반환
+     */
+    getEasterEggRect() {
+      if (!this.playArea || this.playArea.expansionWeek < this.easterEggUnlockWeek) {
+        return null;
+      }
+      const factor5 = Math.pow(1 + CONFIG.simulation.mapExpansionRate, this.easterEggUnlockWeek);
+      const week5W = Math.round(CONFIG.playArea.width * factor5);
+      const week5H = Math.round(CONFIG.playArea.height * factor5);
+      const maxX5 = this.playArea.centerX + week5W * 0.5;
+      const minY5 = this.playArea.centerY - week5H * 0.5;
+
+      const size = 58;
+      const padding = 20;
+      const x = maxX5 - size - padding;
+      const y = minY5 + padding;
+      return {
+        x,
+        y,
+        size,
+        cx: x + size * 0.5,
+        cy: y + size * 0.5
+      };
+    }
+
+    isPointInEasterEgg(worldPos) {
+      const rect = this.getEasterEggRect();
+      if (!rect || !worldPos) return false;
+      const pad = 6;
+      return (
+        worldPos.x >= rect.x - pad &&
+        worldPos.x <= rect.x + rect.size + pad &&
+        worldPos.y >= rect.y - pad &&
+        worldPos.y <= rect.y + rect.size + pad
+      );
+    }
+
+    triggerEasterEggReward() {
+      if (this.isGameOver || this.isRewardModalOpen) return;
+      if (this.easterEggClaimed) {
+        this.showToast('5주차 숨겨진 노드라인 로고 보급을 이미 수령했습니다.');
+        this.sfx.play('click');
+        return;
+      }
+
+      this.easterEggClaimed = true;
+      this.isHoveringEasterEgg = false;
+      this.logEvent('[이스터에그] 5주차 구역 우측 상단의 숨겨진 노드라인 로고 발견!');
+      this.openWeeklyRewardModal(this.playArea.expansionWeek, {
+        isEasterEgg: true,
+        badgeText: '이스터에그 발견 · 특별 보급',
+        descText: '5주차(35일) 맵 우측 상단의 숨겨진 노드라인 로고를 발견했습니다! 보급 자원을 1가지 선택하세요.'
+      });
     }
 
     applyWeeklyReward(type) {
@@ -2468,6 +2538,7 @@
       const modal = document.getElementById('weeklyRewardModal');
       if (modal) modal.classList.add('hidden');
       this.isRewardModalOpen = false;
+      this.isEasterEggReward = false;
 
       this.sfx.play('click');
       this.updateHUD();
@@ -2522,6 +2593,11 @@
           }
         }
         if (tooClose) continue;
+
+        const eggRect = this.getEasterEggRect();
+        if (eggRect && Geometry.dist(pos, { x: eggRect.cx, y: eggRect.cy }) < eggRect.size + 32) {
+          continue;
+        }
 
         if (this.stations.length > 0) {
           let hasAccessibleConnection = false;
@@ -2668,6 +2744,7 @@
 
       this.renderGrid(ctx);
       this.renderTerrains(ctx);
+      this.renderEasterEggLogo(ctx);
       this.renderLines(ctx);
       this.renderConnectionPreview(ctx);
       this.renderStations(ctx);
@@ -2708,6 +2785,157 @@
       ctx.strokeStyle = '#D5CEC2';
       ctx.lineWidth = 2;
       ctx.strokeRect(minX, minY, area.width, area.height);
+    }
+
+    /**
+     * 5주차(35일) 맵 확장 영역 맨 우측 상단에 숨겨진 노드라인 로고 이스터에그 렌더링
+     */
+    renderEasterEggLogo(ctx) {
+      const rect = this.getEasterEggRect();
+      if (!rect) return;
+
+      const now = performance.now();
+      const pulse = Math.sin(now * 0.005) * 3;
+      const scale = (!this.easterEggClaimed && this.isHoveringEasterEgg) ? 1.08 : 1.0;
+
+      ctx.save();
+      ctx.translate(rect.cx, rect.cy);
+      ctx.scale(scale, scale);
+
+      if (this.easterEggClaimed) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      // 미수령 상태 은은한 안내 링 (호버 시 더욱 또렷)
+      if (!this.easterEggClaimed) {
+        ctx.save();
+        ctx.strokeStyle = this.isHoveringEasterEgg ? '#15529E' : 'rgba(21, 82, 158, 0.38)';
+        ctx.lineWidth = this.isHoveringEasterEgg ? 2.6 : 1.8;
+        ctx.setLineDash([6, 4]);
+        const ringPad = 7 + pulse * 0.5;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(
+            -rect.size * 0.5 - ringPad,
+            -rect.size * 0.5 - ringPad,
+            rect.size + ringPad * 2,
+            rect.size + ringPad * 2,
+            14
+          );
+        } else {
+          ctx.rect(
+            -rect.size * 0.5 - ringPad,
+            -rect.size * 0.5 - ringPad,
+            rect.size + ringPad * 2,
+            rect.size + ringPad * 2
+          );
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 로고 카드 그림자 및 배경
+      ctx.save();
+      ctx.shadowColor = this.isHoveringEasterEgg ? 'rgba(21, 82, 158, 0.28)' : 'rgba(24, 28, 32, 0.14)';
+      ctx.shadowBlur = this.isHoveringEasterEgg ? 14 : 8;
+      ctx.shadowOffsetY = 3;
+      ctx.fillStyle = '#F8F6F0';
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size, 11);
+      } else {
+        ctx.rect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size);
+      }
+      ctx.fill();
+      ctx.restore();
+
+      // 노드라인 공식 2-B 로고 이미지 클리핑 렌더링
+      ctx.save();
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size, 11);
+      } else {
+        ctx.rect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size);
+      }
+      ctx.clip();
+
+      if (this.easterEggLogoImg && this.easterEggLogoImg.complete && this.easterEggLogoImg.naturalWidth > 0) {
+        ctx.drawImage(this.easterEggLogoImg, -rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size);
+      } else {
+        // 이미지 로딩 전 폴백 심볼
+        ctx.fillStyle = '#15529E';
+        ctx.beginPath();
+        ctx.arc(-10, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#D84315';
+        ctx.beginPath();
+        ctx.moveTo(12, -10);
+        ctx.lineTo(22, 8);
+        ctx.lineTo(2, 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 테두리 프레임
+      ctx.strokeStyle = this.isHoveringEasterEgg ? '#15529E' : '#1E293B';
+      ctx.lineWidth = this.isHoveringEasterEgg ? 2.6 : 1.8;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') {
+        ctx.roundRect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size, 11);
+      } else {
+        ctx.rect(-rect.size * 0.5, -rect.size * 0.5, rect.size, rect.size);
+      }
+      ctx.stroke();
+
+      // 수령 완료 시 우하단 체크 뱃지
+      if (this.easterEggClaimed) {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = '#2E7D32';
+        ctx.beginPath();
+        ctx.arc(rect.size * 0.5 - 6, rect.size * 0.5 - 6, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(rect.size * 0.5 - 10, rect.size * 0.5 - 6);
+        ctx.lineTo(rect.size * 0.5 - 7, rect.size * 0.5 - 3);
+        ctx.lineTo(rect.size * 0.5 - 2, rect.size * 0.5 - 9);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+
+      // 호버 시 안내 툴팁 (로고 왼쪽 하단으로 잘리지 않게 표시)
+      if (this.isHoveringEasterEgg) {
+        const label = this.easterEggClaimed
+          ? '노드라인 이스터에그 (수령 완료)'
+          : '숨겨진 노드라인 로고 · 클릭하여 특별 보급';
+        ctx.save();
+        ctx.font = `700 11.5px ${this.canvasFontFamily}`;
+        const tw = ctx.measureText(label).width;
+        const bw = tw + 18;
+        const bh = 24;
+        const bx = rect.x + rect.size - bw;
+        const by = rect.y + rect.size + 10;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.strokeStyle = this.easterEggClaimed ? '#94A3B8' : '#15529E';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bx, by, bw, bh, 6);
+        } else {
+          ctx.rect(bx, by, bw, bh);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = this.easterEggClaimed ? '#475569' : '#15529E';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, bx + bw * 0.5, by + 16);
+        ctx.restore();
+      }
     }
 
     renderTerrains(ctx) {
@@ -3570,6 +3798,11 @@
               this.showConnectingBanner(clickedStation);
               this.sfx.play('click');
             }
+          } else if (this.isPointInEasterEgg(worldPos)) {
+            if (this.connectingFromStation) {
+              this.cancelConnecting();
+            }
+            this.triggerEasterEggReward();
           } else {
             if (this.connectingFromStation) {
               this.cancelConnecting();
@@ -3613,6 +3846,8 @@
         } else if (this.hoveredDeleteSegment) {
           this.hoveredDeleteSegment = null;
         }
+
+        this.isHoveringEasterEgg = !this.isDeleteMode && this.isPointInEasterEgg(this.mouseWorldPos);
       });
 
       window.addEventListener('mouseup', (e) => {
