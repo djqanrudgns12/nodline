@@ -1,6 +1,6 @@
 {
   "name": "subway-simulation-web",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "노드라인 (Nodeline) — 2D 지하철 건설 및 운영 시뮬레이션 게임",
   "main": "server.js",
   "scripts": {

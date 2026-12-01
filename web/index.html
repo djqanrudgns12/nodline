@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>노드라인 (Nodeline) v1.2.0</title>
+  <title>노드라인 (Nodeline) v1.2.1</title>
   <meta name="application-name" content="노드라인 (Nodeline)">
-  <meta name="version" content="1.2.0">
+  <meta name="version" content="1.2.1">
   <meta name="theme-color" content="#F8F6F0">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -112,14 +112,14 @@
         </svg>
         <span class="tool-hotkey">삭제 · X</span>
       </button>
-      <button id="btnToolLastStation" class="btn-tool" title="노선 종점 강조 (W+숫자 1~9: 해당 호선 종점 강조 · 클릭/W 두 번: 전체 토글)">
+      <button id="btnToolLastStation" class="btn-tool" title="노선별 종점 표시 토글 (W) · W+숫자(1~9): 해당 호선 종점 1초 3배 강조">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M10 2.5C6.96 2.5 4.5 4.96 4.5 8C4.5 12.25 10 17.5 10 17.5C10 17.5 15.5 12.25 15.5 8C15.5 4.96 13.04 2.5 10 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
           <circle cx="10" cy="8" r="2.2" stroke="currentColor" stroke-width="1.6"/>
         </svg>
         <span class="tool-hotkey">종점 · W</span>
       </button>
-      <button id="btnToolFirstStation" class="btn-tool" title="노선 시작점 강조 (E+숫자 1~9: 해당 호선 시작점 강조 · 클릭/E 두 번: 전체 토글)">
+      <button id="btnToolFirstStation" class="btn-tool" title="노선별 시작점 표시 토글 (E) · E+숫자(1~9): 해당 호선 시작점 1초 3배 강조">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M5 17V3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           <path d="M5 4H15L12.5 7.5L15 11H5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
@@ -249,7 +249,7 @@
         <div class="modal-brand-row">
           <img class="modal-brand-icon" src="icons/favicon-48x48.png" width="26" height="26" alt="노드라인 아이콘">
           <div class="modal-badge-info">게임 가이드</div>
-          <span class="modal-version-badge font-mono">v1.2.0</span>
+          <span class="modal-version-badge font-mono">v1.2.1</span>
         </div>
         <button id="btnCloseControlsGuideX" class="btn-icon-close" title="닫기 (ESC)" aria-label="닫기">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -295,7 +295,7 @@
             <li><span class="guide-key">Space</span><span>일시정지 / 운행 재개 토글</span></li>
             <li><span class="guide-key">Shift + 1~9, 0</span><span>시뮬레이션 배속 설정 (1~9배속, 0은 10배속 · Q+숫자도 지원)</span></li>
             <li><span class="guide-key">1 ~ 9</span><span>연결할 호선 슬롯(1~9호선) 직접 전환</span></li>
-            <li><span class="guide-key">W · E + 1~9</span><span>특정 호선 종점(W+숫자) · 시작점(E+숫자) 강조 (단독 입력 시 해제/전체)</span></li>
+            <li><span class="guide-key">W · E (+1~9)</span><span>전체 종점(W)·시작점(E) 토글 · 누른 채 숫자 입력 시 해당 호선 1초간 3배 강조</span></li>
             <li><span class="guide-key">X · Delete</span><span>노선 삭제 모드(X, 선로 클릭 시 해당 구간~종점까지 삭제) · 호선 전체 철거(Delete)</span></li>
             <li><span class="guide-key">C · Home</span><span>중앙 정렬</span> · <span class="guide-key">U · R</span><span>실행 취소/복구</span></li>
           </ul>
