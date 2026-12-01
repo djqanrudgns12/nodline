@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.1.2 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.2.0 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.1.2';
+  const APP_VERSION = '1.2.0';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -317,6 +317,14 @@
       this.lastQDigit = null;
       this.lastQDigitTime = 0;
 
+      // W/E+(숫자) 노선별 종점·시작점 강조 제어 상태
+      this.isWKeyDown = false;
+      this.isEKeyDown = false;
+      this.endpointPrefixMode = null; // 'last' (W) | 'first' (E) | null
+      this.endpointPrefixTimeout = null;
+      this.endpointChordUsed = false;
+      this.endpointHadFilterOnDown = false;
+
       // 호선 및 자원 상태
       this.activeLineSlot = 1;
       this.resetResources();
@@ -342,8 +350,8 @@
       this.mouseWorldPos = { x: 0, y: 0 };
       this.mouseScreenPos = { x: -1, y: -1 };
       this.isCursorWhite = false;
-      this.showLastStationMarkers = false;
-      this.showFirstStationMarkers = false;
+      this.lastHighlightFilter = null;  // null | 'ALL' | 1..9 (W: 종점 강조)
+      this.firstHighlightFilter = null; // null | 'ALL' | 1..9 (E: 시작점 강조)
       this.isDeleteMode = false;
       this.hoveredDeleteSegment = null;
       this._renderedSlotCount = -1;
@@ -528,8 +536,15 @@
       const rewardModal = document.getElementById('weeklyRewardModal');
       if (rewardModal) rewardModal.classList.add('hidden');
 
-      this.showLastStationMarkers = false;
-      this.showFirstStationMarkers = false;
+      this.lastHighlightFilter = null;
+      this.firstHighlightFilter = null;
+      this.isWKeyDown = false;
+      this.isEKeyDown = false;
+      this.endpointPrefixMode = null;
+      if (this.endpointPrefixTimeout) {
+        clearTimeout(this.endpointPrefixTimeout);
+        this.endpointPrefixTimeout = null;
+      }
       this.isDeleteMode = false;
       this.hoveredDeleteSegment = null;
       const btnLast = document.getElementById('btnToolLastStation');
@@ -1188,6 +1203,13 @@
       }
 
       this.lines = this.lines.filter(l => l.id !== line.id);
+      if (this.lastHighlightFilter === line.slot) {
+        this.lastHighlightFilter = null;
+      }
+      if (this.firstHighlightFilter === line.slot) {
+        this.firstHighlightFilter = null;
+      }
+      this.syncEndpointToolButtons();
       if (this.connectingFromStation) {
         this.cancelConnecting();
       }
@@ -3201,7 +3223,55 @@
     }
 
     /**
-     * W 키 단축키: 노선별 가장 마지막으로 연결된 종점/최근 역 하이라이트 토글
+     * 좌측 종점(W) / 시작점(E) 도구 버튼 활성 상태 동기화
+     */
+    syncEndpointToolButtons() {
+      const btnLast = document.getElementById('btnToolLastStation');
+      if (btnLast) btnLast.classList.toggle('active', this.lastHighlightFilter !== null);
+      const btnFirst = document.getElementById('btnToolFirstStation');
+      if (btnFirst) btnFirst.classList.toggle('active', this.firstHighlightFilter !== null);
+    }
+
+    /**
+     * W+(숫자) / E+(숫자) 조합: 특정 호선의 종점(W) 또는 시작점(E) 강조 토글
+     */
+    highlightLineEndpoint(kind, slotNum) {
+      if (slotNum < 1 || slotNum > 9) return;
+      const line = this.getLineBySlot(slotNum);
+      const isLast = kind === 'last';
+      const kindLabel = isLast ? '종점' : '시작점';
+      const keyLabel = isLast ? 'W' : 'E';
+
+      if (!line) {
+        this.showToast(`${slotNum}호선은 아직 개통되지 않았습니다.`);
+        this.sfx.play('warn');
+        return;
+      }
+
+      const currentFilter = isLast ? this.lastHighlightFilter : this.firstHighlightFilter;
+      if (currentFilter === slotNum) {
+        if (isLast) this.lastHighlightFilter = null;
+        else this.firstHighlightFilter = null;
+        this.syncEndpointToolButtons();
+        this.sfx.play('click');
+        this.showToast(`${line.name} ${kindLabel} 강조 해제`);
+        return;
+      }
+
+      if (isLast) this.lastHighlightFilter = slotNum;
+      else this.firstHighlightFilter = slotNum;
+
+      this.syncEndpointToolButtons();
+      this.sfx.play('click');
+
+      const targetSt = isLast ? this.getLineLastStation(line) : this.getLineFirstStation(line);
+      const stName = targetSt ? targetSt.name : '';
+      this.showToast(`${line.name} ${kindLabel} 강조${stName ? `: ${stName}` : ''} (${keyLabel}+숫자 전환 · ${keyLabel}/ESC 해제)`);
+      this.logEvent(`[${keyLabel}+${slotNum}] ${line.name} ${kindLabel} 강조${stName ? ` (${stName})` : ''}`);
+    }
+
+    /**
+     * W 버튼 / W 전체 토글: 노선별 종점 하이라이트 전체 토글 또는 해제
      */
     toggleLastStationHighlight() {
       if (this.lines.length === 0) {
@@ -3210,27 +3280,25 @@
         return;
       }
 
-      this.showLastStationMarkers = !this.showLastStationMarkers;
+      this.lastHighlightFilter = this.lastHighlightFilter === null ? 'ALL' : null;
+      this.syncEndpointToolButtons();
       this.sfx.play('click');
 
-      const btn = document.getElementById('btnToolLastStation');
-      if (btn) btn.classList.toggle('active', this.showLastStationMarkers);
-
-      if (this.showLastStationMarkers) {
+      if (this.lastHighlightFilter === 'ALL') {
         const summaries = this.lines.map(l => {
           const st = this.getLineLastStation(l);
           return st ? `${l.name}: ${st.name}` : null;
         }).filter(Boolean);
 
-        this.showToast('노선별 마지막 연결 역 표시 켜짐 (W 키로 끄기)');
-        this.logEvent(`[W] 노선별 마지막 연결 역: ${summaries.join(' · ')}`);
+        this.showToast('전체 노선 종점 표시 켜짐 (W+숫자: 특정 호선만 강조 · W: 해제)');
+        this.logEvent(`[W] 전체 노선 종점: ${summaries.join(' · ')}`);
       } else {
-        this.showToast('노선별 마지막 연결 역 표시 해제');
+        this.showToast('종점 강조 표시 해제');
       }
     }
 
     /**
-     * E 키 단축키: 노선별 첫 역(순환선 연결 대상) 하이라이트 토글
+     * E 버튼 / E 전체 토글: 노선별 시작점(첫 역) 하이라이트 전체 토글 또는 해제
      */
     toggleFirstStationHighlight() {
       if (this.lines.length === 0) {
@@ -3239,56 +3307,67 @@
         return;
       }
 
-      this.showFirstStationMarkers = !this.showFirstStationMarkers;
+      this.firstHighlightFilter = this.firstHighlightFilter === null ? 'ALL' : null;
+      this.syncEndpointToolButtons();
       this.sfx.play('click');
 
-      const btn = document.getElementById('btnToolFirstStation');
-      if (btn) btn.classList.toggle('active', this.showFirstStationMarkers);
-
-      if (this.showFirstStationMarkers) {
+      if (this.firstHighlightFilter === 'ALL') {
         const summaries = this.lines.map(l => {
           const st = this.getLineFirstStation(l);
           return st ? `${l.name}: ${st.name}` : null;
         }).filter(Boolean);
 
-        this.showToast('노선별 첫 역 표시 켜짐 (E 키로 끄기)');
-        this.logEvent(`[E] 노선별 첫 역: ${summaries.join(' · ')}`);
+        this.showToast('전체 노선 시작점 표시 켜짐 (E+숫자: 특정 호선만 강조 · E: 해제)');
+        this.logEvent(`[E] 전체 노선 시작점: ${summaries.join(' · ')}`);
       } else {
-        this.showToast('노선별 첫 역 표시 해제');
+        this.showToast('시작점 강조 표시 해제');
       }
     }
 
     /**
-     * 캔버스 위 노선별 마지막 연결 역(W) 및 첫 역(E) 배지·펄싱 하이라이트 렌더링
+     * 캔버스 위 노선별 종점(W / W+숫자) 및 시작점(E / E+숫자) 배지·강조 하이라이트 렌더링
      */
     renderLastConnectedStations(ctx) {
-      if ((!this.showLastStationMarkers && !this.showFirstStationMarkers) || this.lines.length === 0) return;
+      if ((this.lastHighlightFilter === null && this.firstHighlightFilter === null) || this.lines.length === 0) return;
 
       const now = performance.now();
-      const pulse = Math.sin(now * 0.006) * 3.5;
+      const pulse = Math.sin(now * 0.007) * 3.8;
+      const rippleT = (now % 1350) / 1350;
 
       const stationMap = new Map();
 
       for (const line of this.lines) {
         if (!line.stationIds || line.stationIds.length === 0) continue;
 
-        if (this.showLastStationMarkers) {
+        const matchLast = this.lastHighlightFilter === 'ALL' || this.lastHighlightFilter === line.slot;
+        if (matchLast) {
           const lastSt = this.getLineLastStation(line);
           if (lastSt) {
             if (!stationMap.has(lastSt.id)) {
               stationMap.set(lastSt.id, []);
             }
-            stationMap.get(lastSt.id).push({ line, station: lastSt, kind: 'last' });
+            stationMap.get(lastSt.id).push({
+              line,
+              station: lastSt,
+              kind: 'last',
+              isFocused: this.lastHighlightFilter !== 'ALL'
+            });
           }
         }
 
-        if (this.showFirstStationMarkers) {
+        const matchFirst = this.firstHighlightFilter === 'ALL' || this.firstHighlightFilter === line.slot;
+        if (matchFirst) {
           const firstSt = this.getLineFirstStation(line);
           if (firstSt) {
             if (!stationMap.has(firstSt.id)) {
               stationMap.set(firstSt.id, []);
             }
-            stationMap.get(firstSt.id).push({ line, station: firstSt, kind: 'first' });
+            stationMap.get(firstSt.id).push({
+              line,
+              station: firstSt,
+              kind: 'first',
+              isFocused: this.firstHighlightFilter !== 'ALL'
+            });
           }
         }
       }
@@ -3297,13 +3376,35 @@
         const st = items[0].station;
         const pos = st.position;
 
-        // 1. 역 외곽 펄싱 하이라이트 링
+        // 1. 역 외곽 강조 오라 / 레이더 파동 / 펄싱 하이라이트 링
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
           const ringRadius = CONFIG.station.radius + 9 + i * 5 + pulse;
+
+          if (item.isFocused) {
+            // 특정 호선 단독 강조 시 부드러운 원형 오라 + 퍼져나가는 레이더 파동
+            ctx.save();
+            ctx.fillStyle = item.line.color;
+            ctx.globalAlpha = 0.16;
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, CONFIG.station.radius + 18 + pulse * 0.6, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = item.line.color;
+            ctx.lineWidth = 2.6;
+            ctx.globalAlpha = Math.max(0, (1 - rippleT) * 0.75);
+            if (item.kind === 'first') {
+              ctx.setLineDash([7, 4]);
+            }
+            ctx.beginPath();
+            ctx.arc(pos.x, pos.y, CONFIG.station.radius + 10 + rippleT * 30, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
           ctx.save();
           ctx.strokeStyle = item.line.color;
-          ctx.lineWidth = 2.4;
+          ctx.lineWidth = item.isFocused ? 3.4 : 2.4;
           if (item.kind === 'first') {
             ctx.setLineDash([6, 4]);
           }
@@ -3314,38 +3415,39 @@
         }
 
         // 2. 역 상단 노선 정보 배지 카드
-        const badgeStartY = pos.y - CONFIG.station.radius - 24;
+        const hasFocused = items.some(it => it.isFocused);
+        const badgeStartY = pos.y - CONFIG.station.radius - (hasFocused ? 28 : 24);
 
         items.forEach((item, idx) => {
           let badgeText;
           if (item.kind === 'first') {
             badgeText = item.line.isCircular
-              ? `${item.line.name} 첫 역 (순환)`
-              : `${item.line.name} 첫 역`;
+              ? `${item.line.name} 시작점 (순환)`
+              : `${item.line.name} 시작점`;
           } else {
             badgeText = item.line.isCircular
-              ? `${item.line.name} (순환)`
-              : `${item.line.name} 마지막 역`;
+              ? `${item.line.name} 종점 (순환)`
+              : `${item.line.name} 종점`;
           }
 
-          ctx.font = `700 11px ${this.canvasFontFamily}`;
+          ctx.font = `700 ${item.isFocused ? 12 : 11}px ${this.canvasFontFamily}`;
           const textWidth = ctx.measureText(badgeText).width;
-          const badgeW = textWidth + 24;
-          const badgeH = 20;
+          const badgeW = textWidth + (item.isFocused ? 28 : 24);
+          const badgeH = item.isFocused ? 23 : 20;
           const badgeX = pos.x;
-          const badgeY = badgeStartY - idx * 23;
+          const badgeY = badgeStartY - idx * (item.isFocused ? 26 : 23);
 
           ctx.save();
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.14)';
-          ctx.shadowBlur = 6;
+          ctx.shadowColor = item.isFocused ? 'rgba(0, 0, 0, 0.22)' : 'rgba(0, 0, 0, 0.14)';
+          ctx.shadowBlur = item.isFocused ? 10 : 6;
           ctx.shadowOffsetY = 2;
 
-          ctx.fillStyle = '#FFFFFF';
-          ctx.strokeStyle = item.line.color;
-          ctx.lineWidth = 2;
+          ctx.fillStyle = item.isFocused ? item.line.color : '#FFFFFF';
+          ctx.strokeStyle = item.isFocused ? '#FFFFFF' : item.line.color;
+          ctx.lineWidth = item.isFocused ? 2.2 : 2;
           ctx.beginPath();
           if (typeof ctx.roundRect === 'function') {
-            ctx.roundRect(badgeX - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH, 5);
+            ctx.roundRect(badgeX - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH, 6);
           } else {
             ctx.rect(badgeX - badgeW * 0.5, badgeY - badgeH * 0.5, badgeW, badgeH);
           }
@@ -3354,15 +3456,15 @@
           ctx.restore();
 
           // 노선 색상 점(Dot) 마커
-          ctx.fillStyle = item.line.color;
+          ctx.fillStyle = item.isFocused ? '#FFFFFF' : item.line.color;
           ctx.beginPath();
-          ctx.arc(badgeX - badgeW * 0.5 + 9.5, badgeY, 3.5, 0, Math.PI * 2);
+          ctx.arc(badgeX - badgeW * 0.5 + 10.5, badgeY, item.isFocused ? 3.8 : 3.5, 0, Math.PI * 2);
           ctx.fill();
 
           // 텍스트 라벨
-          ctx.fillStyle = '#1C2024';
+          ctx.fillStyle = item.isFocused ? '#FFFFFF' : '#1C2024';
           ctx.textAlign = 'left';
-          ctx.fillText(badgeText, badgeX - badgeW * 0.5 + 18, badgeY + 3.8);
+          ctx.fillText(badgeText, badgeX - badgeW * 0.5 + 19, badgeY + 4);
         });
       }
     }
@@ -3488,11 +3590,38 @@
         if (e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ' || e.key === 'ㅃ') {
           this.isQKeyDown = false;
         }
+        if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W' || e.key === 'ㅈ' || e.key === 'ㅉ') {
+          const wasHeld = this.isWKeyDown;
+          this.isWKeyDown = false;
+          if (wasHeld && !this.endpointChordUsed && this.endpointHadFilterOnDown) {
+            this.lastHighlightFilter = null;
+            this.syncEndpointToolButtons();
+            this.sfx.play('click');
+            this.showToast('종점 강조 해제 (W+숫자로 특정 호선 선택 가능)');
+          }
+        }
+        if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'ㄷ' || e.key === 'ㄸ') {
+          const wasHeld = this.isEKeyDown;
+          this.isEKeyDown = false;
+          if (wasHeld && !this.endpointChordUsed && this.endpointHadFilterOnDown) {
+            this.firstHighlightFilter = null;
+            this.syncEndpointToolButtons();
+            this.sfx.play('click');
+            this.showToast('시작점 강조 해제 (E+숫자로 특정 호선 선택 가능)');
+          }
+        }
       });
 
       window.addEventListener('blur', () => {
         this.isQKeyDown = false;
         this.isQSpeedModeActive = false;
+        this.isWKeyDown = false;
+        this.isEKeyDown = false;
+        this.endpointPrefixMode = null;
+        if (this.endpointPrefixTimeout) {
+          clearTimeout(this.endpointPrefixTimeout);
+          this.endpointPrefixTimeout = null;
+        }
       });
 
       // 키보드 단축키: Ctrl/Q+(숫자) 1~10 배속 설정 및 단독 숫자 1~9 호선 지정
@@ -3533,6 +3662,11 @@
         const isQ = e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ' || e.key === 'ㅃ';
         if (isQ) {
           e.preventDefault();
+          this.endpointPrefixMode = null;
+          if (this.endpointPrefixTimeout) {
+            clearTimeout(this.endpointPrefixTimeout);
+            this.endpointPrefixTimeout = null;
+          }
           this.isQKeyDown = true;
           this.isQSpeedModeActive = true;
           if (this.qSpeedModeTimeout) {
@@ -3544,6 +3678,60 @@
 
           if (!e.repeat) {
             this.showToast('배속 설정 모드: 숫자 1~9 (1~9배속), 0 (10배속)');
+          }
+          return;
+        }
+
+        // W / E 키: 특정 호선 종점(W+숫자) / 시작점(E+숫자) 강조 모드
+        const isW = e.code === 'KeyW' || e.key === 'w' || e.key === 'W' || e.key === 'ㅈ' || e.key === 'ㅉ';
+        const isE = e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'ㄷ' || e.key === 'ㄸ';
+        if (isW || isE) {
+          e.preventDefault();
+          if (e.repeat) return;
+
+          this.isQSpeedModeActive = false;
+          if (this.qSpeedModeTimeout) {
+            clearTimeout(this.qSpeedModeTimeout);
+            this.qSpeedModeTimeout = null;
+          }
+
+          const kind = isW ? 'last' : 'first';
+          const keyLabel = isW ? 'W' : 'E';
+          const kindLabel = isW ? '종점' : '시작점';
+          const wasSamePrefixWaiting = this.endpointPrefixMode === kind && !(isW ? this.isWKeyDown : this.isEKeyDown);
+
+          // W 또는 E를 짧은 시간 내 두 번 단독으로 누르면 전체 노선 토글
+          if (wasSamePrefixWaiting && (isW ? this.lastHighlightFilter === null : this.firstHighlightFilter === null)) {
+            this.endpointPrefixMode = null;
+            if (this.endpointPrefixTimeout) {
+              clearTimeout(this.endpointPrefixTimeout);
+              this.endpointPrefixTimeout = null;
+            }
+            this.endpointChordUsed = true;
+            if (isW) this.toggleLastStationHighlight();
+            else this.toggleFirstStationHighlight();
+            return;
+          }
+
+          if (isW) {
+            this.isWKeyDown = true;
+            this.endpointHadFilterOnDown = this.lastHighlightFilter !== null;
+          } else {
+            this.isEKeyDown = true;
+            this.endpointHadFilterOnDown = this.firstHighlightFilter !== null;
+          }
+
+          this.endpointChordUsed = false;
+          this.endpointPrefixMode = kind;
+          if (this.endpointPrefixTimeout) {
+            clearTimeout(this.endpointPrefixTimeout);
+          }
+          this.endpointPrefixTimeout = setTimeout(() => {
+            this.endpointPrefixMode = null;
+          }, 1800);
+
+          if (!this.endpointHadFilterOnDown) {
+            this.showToast(`${keyLabel} + 숫자(1~${this.availableLines}): 해당 호선 ${kindLabel} 강조 · ${keyLabel} 한 번 더: 전체`);
           }
           return;
         }
@@ -3595,7 +3783,21 @@
             return;
           }
 
-          // Q 조합이 아닌 단독 숫자 1~9: 연결할 호선 슬롯 직접 지정
+          // W+(숫자) 종점 강조 / E+(숫자) 시작점 강조
+          if ((this.isWKeyDown || this.isEKeyDown || this.endpointPrefixMode !== null) && inputDigit >= 1 && inputDigit <= 9) {
+            e.preventDefault();
+            const targetKind = this.isWKeyDown ? 'last' : (this.isEKeyDown ? 'first' : this.endpointPrefixMode);
+            this.endpointChordUsed = true;
+            if (this.endpointPrefixTimeout) {
+              clearTimeout(this.endpointPrefixTimeout);
+              this.endpointPrefixTimeout = null;
+            }
+            this.endpointPrefixMode = null;
+            this.highlightLineEndpoint(targetKind, inputDigit);
+            return;
+          }
+
+          // Q/W/E 조합이 아닌 단독 숫자 1~9: 연결할 호선 슬롯 직접 지정
           if (!e.ctrlKey && !e.metaKey && !e.altKey && inputDigit >= 1 && inputDigit <= 9) {
             e.preventDefault();
             this.selectLineSlot(inputDigit);
@@ -3609,17 +3811,17 @@
         } else if (e.key === 'Escape') {
           if (this.isDeleteMode) {
             this.setDeleteMode(false, true);
-          } else {
+          } else if (this.connectingFromStation) {
             this.cancelConnecting();
+          } else if (this.lastHighlightFilter !== null || this.firstHighlightFilter !== null) {
+            this.lastHighlightFilter = null;
+            this.firstHighlightFilter = null;
+            this.syncEndpointToolButtons();
+            this.sfx.play('click');
+            this.showToast('종점 · 시작점 강조 표시 해제');
           }
         } else if (e.key === 'c' || e.key === 'C' || e.key === 'Home') {
           this.centerCamera();
-        } else if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W') {
-          e.preventDefault();
-          this.toggleLastStationHighlight();
-        } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
-          e.preventDefault();
-          this.toggleFirstStationHighlight();
         } else if (e.code === 'KeyX' || e.key === 'x' || e.key === 'X') {
           e.preventDefault();
           this.toggleDeleteMode();
