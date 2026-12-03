@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.2.5 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.3.0 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.2.5';
+  const APP_VERSION = '1.3.0';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -19,8 +19,10 @@
       version: APP_VERSION
     },
     grid: {
-      cellSizePx: 64,       // 그리드 1칸 한 변 픽셀 = 1m (1m × 1m 격자)
-      cellSideMeters: 1     // 1칸 한 변 = 1m
+      cellSizePx: 16,         // 보조 모눈 1칸 = 16px (기존 64px 대비 선 간격 4배 촘촘)
+      majorStep: 4,           // 4칸(64px)마다 주선(Major Grid) 표시
+      majorCellSizePx: 64,    // 주선 1칸 = 64px (= 1m 축척 기준 유지)
+      cellSideMeters: 1       // 주선 1칸 한 변 = 1m
     },
     playArea: { width: 1600, height: 896, margin: 100 },
     station: {
@@ -66,7 +68,8 @@
     },
     colors: {
       paper: '#F8F6F0',
-      grid: 'rgba(226, 221, 211, 0.8)',
+      grid: 'rgba(212, 205, 193, 0.92)',
+      gridMinor: 'rgba(226, 221, 211, 0.52)',
       river: '#A2C5DC',
       riverBank: '#5A8AA8',
       mountain: '#DCE3DB',
@@ -679,6 +682,14 @@
       };
     }
 
+    snapToGrid(pos) {
+      const step = CONFIG.grid.cellSizePx;
+      return {
+        x: Math.round(pos.x / step) * step,
+        y: Math.round(pos.y / step) * step
+      };
+    }
+
     generateInitialStations() {
       const area = CONFIG.playArea;
       const shapes = [SHAPES.CIRCLE, SHAPES.TRIANGLE, SHAPES.SQUARE];
@@ -687,9 +698,9 @@
       const centerY = area.margin + area.height * 0.28;
       const centerX = area.margin + area.width * 0.5;
       const positions = [
-        { x: centerX - 180, y: centerY + 30 },
-        { x: centerX + 180, y: centerY + 20 },
-        { x: centerX + 10, y: centerY - 120 }
+        this.snapToGrid({ x: centerX - 180, y: centerY + 30 }),
+        this.snapToGrid({ x: centerX + 180, y: centerY + 20 }),
+        this.snapToGrid({ x: centerX + 10, y: centerY - 120 })
       ];
 
       for (let i = 0; i < 3; i++) {
@@ -2544,19 +2555,28 @@
 
     spawnNewStation(reason) {
       const area = this.playArea;
+      const step = CONFIG.grid.cellSizePx;
       const minX = area.centerX - area.width * 0.5 + 80;
       const maxX = area.centerX + area.width * 0.5 - 80;
       const minY = area.centerY - area.height * 0.5 + 80;
       const maxY = area.centerY + area.height * 0.5 - 80;
+
+      const minCol = Math.ceil(minX / step);
+      const maxCol = Math.floor(maxX / step);
+      const minRow = Math.ceil(minY / step);
+      const maxRow = Math.floor(maxY / step);
+      if (maxCol < minCol || maxRow < minRow) return null;
 
       const shapes = [SHAPES.CIRCLE, SHAPES.TRIANGLE, SHAPES.SQUARE];
       const colors = CONFIG.colors.stationColors;
 
       for (let attempt = 0; attempt < 300; attempt++) {
         const minDist = attempt < 150 ? CONFIG.station.minDistance : (attempt < 240 ? 115 : 82);
+        const col = minCol + Math.floor(Math.random() * (maxCol - minCol + 1));
+        const row = minRow + Math.floor(Math.random() * (maxRow - minRow + 1));
         const pos = {
-          x: minX + Math.random() * (maxX - minX),
-          y: minY + Math.random() * (maxY - minY)
+          x: col * step,
+          y: row * step
         };
 
         let onTerrain = false;
@@ -2749,29 +2769,51 @@
 
     renderGrid(ctx) {
       const area = this.playArea;
-      const spacing = CONFIG.grid.cellSizePx;
+      const minorSpacing = CONFIG.grid.cellSizePx; // 16px 보조 모눈 (기존 64px 대비 선 간격 4배 촘촘)
+      const majorSpacing = CONFIG.grid.majorCellSizePx || (minorSpacing * CONFIG.grid.majorStep); // 64px 주선
       const minX = area.centerX - area.width * 0.5;
       const maxX = area.centerX + area.width * 0.5;
       const minY = area.centerY - area.height * 0.5;
       const maxY = area.centerY + area.height * 0.5;
 
-      ctx.strokeStyle = CONFIG.colors.grid;
-      ctx.lineWidth = 1;
+      // 1) 보조 모눈선 (16px 간격, 주선과 겹치지 않는 선만 그려 깔끔한 모눈종이 질감 유지)
+      const minorAlpha = this.camera.zoom < 0.6
+        ? Math.max(0.18, 0.52 * (this.camera.zoom / 0.6))
+        : 0.52;
+      ctx.strokeStyle = `rgba(226, 221, 211, ${minorAlpha.toFixed(2)})`;
+      ctx.lineWidth = 0.75;
       ctx.beginPath();
 
-      const startX = Math.floor(minX / spacing) * spacing;
-      for (let x = startX; x <= maxX; x += spacing) {
-        if (x >= minX) {
+      const startMinorX = Math.ceil(minX / minorSpacing) * minorSpacing;
+      for (let x = startMinorX; x <= maxX; x += minorSpacing) {
+        if (Math.abs(x % majorSpacing) > 0.001) {
           ctx.moveTo(x, minY);
           ctx.lineTo(x, maxY);
         }
       }
-      const startY = Math.floor(minY / spacing) * spacing;
-      for (let y = startY; y <= maxY; y += spacing) {
-        if (y >= minY) {
+      const startMinorY = Math.ceil(minY / minorSpacing) * minorSpacing;
+      for (let y = startMinorY; y <= maxY; y += minorSpacing) {
+        if (Math.abs(y % majorSpacing) > 0.001) {
           ctx.moveTo(minX, y);
           ctx.lineTo(maxX, y);
         }
+      }
+      ctx.stroke();
+
+      // 2) 주선 (64px 간격, 4×4 보조 모눈을 묶는 도면 기준선)
+      ctx.strokeStyle = CONFIG.colors.grid;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+
+      const startMajorX = Math.ceil(minX / majorSpacing) * majorSpacing;
+      for (let x = startMajorX; x <= maxX; x += majorSpacing) {
+        ctx.moveTo(x, minY);
+        ctx.lineTo(x, maxY);
+      }
+      const startMajorY = Math.ceil(minY / majorSpacing) * majorSpacing;
+      for (let y = startMajorY; y <= maxY; y += majorSpacing) {
+        ctx.moveTo(minX, y);
+        ctx.lineTo(maxX, y);
       }
       ctx.stroke();
 
@@ -3106,7 +3148,7 @@
 
       const plan = this.resolveConnectionPlan(this.connectingFromStation, targetStation);
       const terrainCheck = this.checkSegmentTerrain(p1, p2);
-      const distMeters = Math.round((Geometry.dist(p1, p2) / CONFIG.grid.cellSizePx) * 10) / 10;
+      const distMeters = Math.round((Geometry.dist(p1, p2) / (CONFIG.grid.majorCellSizePx || 64)) * 10) / 10;
 
       let blocked = !plan.ok;
       let statusLabel = plan.ok ? `${plan.lineName} 연결 · ${distMeters}m` : plan.reason;
