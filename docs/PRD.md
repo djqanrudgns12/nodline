@@ -1,6 +1,6 @@
 # 노드라인 (Nodeline) — 마스터 PRD 및 개발 에이전트 통합 명세서 (v3.1)
 
-> **앱 이름 / 버전**: **노드라인 (Nodeline)** `v1.3.0`  
+> **앱 이름 / 버전**: **노드라인 (Nodeline)** `v1.3.1`  
 > **앱 아이콘**: 2-B 실제 인게임 도면+열차 시안 (`icon.ico`, `icon.svg`, `icon.png`, `assets/icons/`, `web/icons/`, `web/favicon.ico`, `web/favicon.svg`, `web/manifest.webmanifest`)  
 > **문서 목적**: 초보 바이브코더가 개발 에이전트/아키텍트에게 그대로 전달하여 추측 없이 즉시 구현하고 검증할 수 있는 최종 통합 마스터 명세서  
 > **대상 플랫폼**: Windows x64 (단일 EXE) & Web HTML5 Canvas (Localhost 웹 브라우저 플레이 지원)  
@@ -176,7 +176,7 @@
 
 ## 6.1 데이터 중심 밸런스 설정 (`GameBalanceConfig`)
 - `grid_cell_size_px = 16` (보조 모눈 1칸 = `16px`, 주선 4칸 = `64px = 1m`, 모든 역은 16px 격자 교차점에 정렬 생성)
-- `max_lines_per_station = 5` (역 최대 노선 수)
+- `max_lines_per_station = 10` (역 최대 연결 가능 노선 수)
 - `max_passengers_per_station = 40` (역 최대 대기 승객 수 = 1초 유예 후 게임오버 임계값, 힐링 밸런스)
 - `station_warn_1_threshold = 37` (1차 경고: 37명)
 - `station_warn_2_threshold = 38` (2차 경고: 38명)

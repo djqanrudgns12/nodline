@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.3.0 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.3.1 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.3.0';
+  const APP_VERSION = '1.3.1';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -26,7 +26,7 @@
     },
     playArea: { width: 1600, height: 896, margin: 100 },
     station: {
-      maxLines: 5,
+      maxLines: 10,         // 역당 최대 연결 가능 노선 수 (5 -> 10 상향)
       maxPassengers: 40,    // 40명 도달 시 1초 유예 후 게임오버 (힐링 밸런스)
       overflowGraceSec: 1.0, // 40명 도달 시 유예 시간 (게임 배속 비례)
       warn1Threshold: 37,   // 37명 도달 시 1차 경고
@@ -1024,7 +1024,7 @@
         return;
       }
 
-      // 역당 5개 노선 한도 검사 (새로 역에 추가되는 경우만 확인)
+      // 역당 최대 노선 한도 검사 (새로 역에 추가되는 경우만 확인)
       if (plan.mode === 'NEW_LINE') {
         if (origFrom.connectedLineIds.length >= CONFIG.station.maxLines ||
             origTo.connectedLineIds.length >= CONFIG.station.maxLines) {
