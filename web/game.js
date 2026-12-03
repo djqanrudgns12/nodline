@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.3.1 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.0 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.3.1';
+  const APP_VERSION = '1.4.0';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -84,7 +84,18 @@
         '#00838F', // 6호선 딥 틸
         '#AD1457', // 7호선 크림슨 마젠타
         '#283593', // 8호선 인디고 네이비
-        '#558B2F'  // 9호선 올리브 그린
+        '#558B2F', // 9호선 올리브 그린
+        '#0277BD', // 10호선 세룰리안 블루
+        '#C62828', // 11호선 버밀리온 레드
+        '#00695C', // 12호선 에메랄드 틸
+        '#8E24AA', // 13호선 아메시스트 퍼플
+        '#D81B60', // 14호선 로즈 핑크
+        '#5D4037', // 15호선 어스 브라운
+        '#37474F', // 16호선 슬레이트 그레이
+        '#9E9D24', // 17호선 올리브 골드
+        '#0097A7', // 18호선 아쿠아 시안
+        '#E65100', // 19호선 번트 오렌지
+        '#4527A0'  // 20호선 딥 인디고
       ],
       stationColors: [
         '#1D5299',
@@ -355,7 +366,9 @@
       this.showFirstStationMarkers = false;
       this.isDeleteMode = false;
       this.hoveredDeleteSegment = null;
+      this.lineSlotPage = 0;
       this._renderedSlotCount = -1;
+      this._renderedSlotPage = -1;
 
       // 3주차(21일) 우측 상단 게임 로고 이스터에그 상태
       this.easterEggUnlockWeek = 3;
@@ -470,6 +483,9 @@
       this.availableBridges = CONFIG.resources.initialBridges;
       this.availableTunnels = CONFIG.resources.initialTunnels;
       this.activeLineSlot = 1;
+      this.lineSlotPage = 0;
+      this._renderedSlotCount = -1;
+      this._renderedSlotPage = -1;
     }
 
     /**
@@ -720,6 +736,35 @@
     // ==========================================================================
     // 5. 호선 선택 및 노선 연결 규칙 (순환선 보존 + 분기 노선 지원)
     // ==========================================================================
+    getTotalLinePages() {
+      return Math.max(1, Math.ceil(this.availableLines / 10));
+    }
+
+    getSlotShortcutDigit(slotNum) {
+      const mod = slotNum % 10;
+      return mod === 0 ? 0 : mod;
+    }
+
+    digitToPagedLineSlot(digit) {
+      const offset = digit === 0 ? 10 : digit;
+      return this.lineSlotPage * 10 + offset;
+    }
+
+    cycleLineSlotPage(step = 1) {
+      const totalPages = this.getTotalLinePages();
+      if (totalPages <= 1) {
+        this.showToast(`현재 1~${this.availableLines}호선 보유 중 (11호선 이상 확보 시 10단위 페이지 전환 가능)`);
+        this.sfx.play('click');
+        return;
+      }
+      this.lineSlotPage = (this.lineSlotPage + step + totalPages) % totalPages;
+      const startSlot = this.lineSlotPage * 10 + 1;
+      const endSlot = Math.min(this.availableLines, (this.lineSlotPage + 1) * 10);
+      this.renderLineSlotButtons();
+      this.showToast(`호선 페이지 전환: ${startSlot}~${endSlot}호선 (숫자 1~9, 0 선택 · \` / Tab 전환)`);
+      this.sfx.play('click');
+    }
+
     selectLineSlot(slotNum) {
       if (slotNum < 1 || slotNum > this.availableLines) {
         this.showToast(`${slotNum}호선은 아직 개방되지 않았습니다 (현재 1~${this.availableLines}호선 사용 가능)`);
@@ -727,6 +772,7 @@
         return;
       }
       this.activeLineSlot = slotNum;
+      this.lineSlotPage = Math.floor((slotNum - 1) / 10);
       const existing = this.getLineBySlot(slotNum);
       const statusText = existing
         ? (existing.isCircular ? `${existing.name} (순환 운행 중 · 연결 시 여분 호선으로 분기)` : `${existing.name} 연장 모드`)
@@ -928,6 +974,9 @@
     restoreNetworkSnapshot(snap) {
       this.activeLineSlot = snap.activeLineSlot;
       this.availableLines = snap.availableLines;
+      this.lineSlotPage = Math.floor((Math.max(1, this.activeLineSlot) - 1) / 10);
+      this._renderedSlotCount = -1;
+      this._renderedSlotPage = -1;
       this.availableTrains = snap.availableTrains;
       this.extraPendingTrains = snap.extraPendingTrains || 0;
       this.availableBridges = snap.availableBridges;
@@ -2494,9 +2543,13 @@
         this.availableLines += 1;
         this.availableTrains += 1;
         this.activeLineSlot = this.availableLines;
+        this.lineSlotPage = Math.floor((this.availableLines - 1) / 10);
         this._renderedSlotCount = -1;
+        this._renderedSlotPage = -1;
+        const keyHint = this.getSlotShortcutDigit(this.availableLines);
+        const pageHint = this.availableLines > 10 ? ' · ` / Tab 페이지 전환' : '';
         this.logEvent(`주간 보급 적용 — ${this.availableLines}호선 슬롯 및 열차 +1 추가`);
-        this.showToast(`${this.availableLines}호선 추가 완료 (숫자 ${this.availableLines} 키 선택)`);
+        this.showToast(`${this.availableLines}호선 추가 완료 (숫자 ${keyHint} 키 선택${pageHint})`);
       } else if (type === 'carriage') {
         // 열차 최대 정원은 20명(역 40명 : 열차 20명 = 2 : 1)으로 고정, 객차 추가 선택 시 기존 운행 노선에 새 열차 1대 추가 투입
         const validLines = this.lines.filter(l => l.stationIds.length >= 2);
@@ -3981,6 +4034,17 @@
 
         if (this.isRewardModalOpen || this.isGameOver) return;
 
+        // ` (백틱) 또는 Tab: 10단위 호선 페이지 전환 (1~10 ↔ 11~20 ↔ 21~30...)
+        const isBackquote = e.code === 'Backquote' || e.key === '`' || e.key === '~' || e.key === '₩';
+        const isTab = e.code === 'Tab' || e.key === 'Tab';
+        if ((isBackquote || isTab) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          if (!e.repeat) {
+            this.cycleLineSlotPage(e.shiftKey ? -1 : 1);
+          }
+          return;
+        }
+
         // Q 키: 배속 제어 모드 (누른 상태 또는 연속 입력 프리픽스)
         const isQ = e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ' || e.key === 'ㅃ';
         if (isQ) {
@@ -4060,19 +4124,21 @@
             return;
           }
 
-          // W+(숫자) 종점 1초 3배 강조 / E+(숫자) 시작점 1초 3배 강조
-          if ((this.isWKeyDown || this.isEKeyDown) && inputDigit >= 1 && inputDigit <= 9) {
+          // W+(숫자) 종점 1초 3배 강조 / E+(숫자) 시작점 1초 3배 강조 (현재 10단위 페이지 기준 1~9, 0)
+          if ((this.isWKeyDown || this.isEKeyDown) && inputDigit >= 0 && inputDigit <= 9) {
             e.preventDefault();
             const targetKind = this.isWKeyDown ? 'last' : 'first';
+            const targetSlot = this.digitToPagedLineSlot(inputDigit);
             this.endpointChordUsed = true;
-            this.triggerEndpointBurst(targetKind, inputDigit);
+            this.triggerEndpointBurst(targetKind, targetSlot);
             return;
           }
 
-          // Q/W/E 조합이 아닌 단독 숫자 1~9: 연결할 호선 슬롯 직접 지정
-          if (!e.ctrlKey && !e.metaKey && !e.altKey && inputDigit >= 1 && inputDigit <= 9) {
+          // Q/W/E 조합이 아닌 단독 숫자 1~9, 0: 현재 페이지의 호선 슬롯 직접 지정 (1~10, 11~20...)
+          if (!e.ctrlKey && !e.metaKey && !e.altKey && inputDigit >= 0 && inputDigit <= 9) {
             e.preventDefault();
-            this.selectLineSlot(inputDigit);
+            const targetSlot = this.digitToPagedLineSlot(inputDigit);
+            this.selectLineSlot(targetSlot);
             return;
           }
         }
@@ -4130,9 +4196,19 @@
       }
       this.setSpeed(this.speed, false);
 
+      const btnLinePageToggle = document.getElementById('btnLinePageToggle');
+      if (btnLinePageToggle) {
+        btnLinePageToggle.onclick = () => this.cycleLineSlotPage(1);
+        btnLinePageToggle.oncontextmenu = (e) => {
+          e.preventDefault();
+          this.cycleLineSlotPage(-1);
+        };
+      }
+
       document.getElementById('btnToolLine').onclick = () => {
         if (this.isDeleteMode) this.setDeleteMode(false, false);
-        this.showToast(`현재 선택: ${this.activeLineSlot}호선 (숫자 1~${this.availableLines} 키로 호선 지정)`);
+        const pageHint = this.availableLines > 10 ? ' · ` / Tab 10단위 페이지 전환' : '';
+        this.showToast(`현재 선택: ${this.activeLineSlot}호선 (숫자 1~9, 0 호선 지정${pageHint})`);
       };
       document.getElementById('btnToolBridge').onclick = () =>
         this.showToast(`보유 다리: ${this.availableBridges}개 (강 통과 시 자동 건설 · 1일마다 +1)`);
@@ -4363,9 +4439,30 @@
       const container = document.getElementById('lineSlotButtons');
       if (!container) return;
 
-      if (this._renderedSlotCount !== this.availableLines) {
+      const totalPages = this.getTotalLinePages();
+      if (this.lineSlotPage >= totalPages) {
+        this.lineSlotPage = totalPages - 1;
+      } else if (this.lineSlotPage < 0) {
+        this.lineSlotPage = 0;
+      }
+
+      const startSlot = this.lineSlotPage * 10 + 1;
+      const endSlot = Math.min(this.availableLines, (this.lineSlotPage + 1) * 10);
+
+      const pageBtn = document.getElementById('btnLinePageToggle');
+      if (pageBtn) {
+        if (totalPages > 1) {
+          pageBtn.classList.remove('hidden');
+          pageBtn.textContent = `${startSlot}~${endSlot} ▸`;
+          pageBtn.title = `10단위 호선 페이지 전환 (${this.lineSlotPage + 1}/${totalPages}페이지 · \` 또는 Tab · 우클릭 이전 페이지)`;
+        } else {
+          pageBtn.classList.add('hidden');
+        }
+      }
+
+      if (this._renderedSlotCount !== this.availableLines || this._renderedSlotPage !== this.lineSlotPage) {
         container.innerHTML = '';
-        for (let s = 1; s <= this.availableLines; s++) {
+        for (let s = startSlot; s <= endSlot; s++) {
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.id = `lineSlotBtn_${s}`;
@@ -4379,22 +4476,24 @@
           container.appendChild(btn);
         }
         this._renderedSlotCount = this.availableLines;
+        this._renderedSlotPage = this.lineSlotPage;
       }
 
-      for (let s = 1; s <= this.availableLines; s++) {
+      for (let s = startSlot; s <= endSlot; s++) {
         const btn = document.getElementById(`lineSlotBtn_${s}`);
         if (!btn) continue;
         const line = this.getLineBySlot(s);
         const isBuilt = Boolean(line);
         const isCircular = Boolean(line && line.isCircular);
         const isSelected = this.activeLineSlot === s;
+        const keyHint = this.getSlotShortcutDigit(s);
 
         btn.classList.toggle('is-built', isBuilt);
         btn.classList.toggle('is-selected', isSelected);
         btn.textContent = isCircular ? `${s}↻` : `${s}`;
         btn.title = isCircular
-          ? `${s}호선 (순환 운행 중 · 숫자 ${s} / 우클릭 철거)`
-          : (isBuilt ? `${s}호선 연장 (숫자 ${s} / 우클릭 철거)` : `${s}호선 신설 대기 (숫자 ${s})`);
+          ? `${s}호선 (순환 운행 중 · 숫자 ${keyHint} / 우클릭 철거)`
+          : (isBuilt ? `${s}호선 연장 (숫자 ${keyHint} / 우클릭 철거)` : `${s}호선 신설 대기 (숫자 ${keyHint})`);
       }
     }
 
