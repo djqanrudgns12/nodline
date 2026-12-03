@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.2.4 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.2.5 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.2.4';
+  const APP_VERSION = '1.2.5';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -58,7 +58,7 @@
       stationBaseSpawnHours: 24,
       stationBonusCheckHours: 12,
       stationBonusChance: 0.25,
-      maxNaturalStations: 24,
+      maxNaturalStations: Infinity, // 최대 역 개수 제한 없음 (무제한 확장)
       maxRequiredInfrastructure: 1
     },
     cursor: {
@@ -2224,16 +2224,13 @@
       const baseCycle = Math.floor(elapsedSec / (CONFIG.simulation.stationBaseSpawnHours * 3600));
       while (this.lastBaseSpawnCycle < baseCycle) {
         this.lastBaseSpawnCycle++;
-        if (this.stations.length < CONFIG.simulation.maxNaturalStations) {
-          this.spawnNewStation('정규 개통');
-        }
+        this.spawnNewStation('정규 개통');
       }
 
       const bonusCycle = Math.floor(elapsedSec / (CONFIG.simulation.stationBonusCheckHours * 3600));
       while (this.lastBonusSpawnCycle < bonusCycle) {
         this.lastBonusSpawnCycle++;
-        if (Math.random() < CONFIG.simulation.stationBonusChance &&
-            this.stations.length < CONFIG.simulation.maxNaturalStations) {
+        if (Math.random() < CONFIG.simulation.stationBonusChance) {
           this.spawnNewStation('추가 개통');
         }
       }
@@ -2520,7 +2517,7 @@
           this.showToast(`예비 열차 +1 확보 (첫 노선 개통 시 자동 투입)`);
         }
       } else if (type === 'station') {
-        const created = this.spawnNewStation('주간 보급 역 추가', true);
+        const created = this.spawnNewStation('주간 보급 역 추가');
         if (!created) {
           this.showToast('배치 가능한 여유 공간을 찾지 못해 다리 +1로 대체 지급되었습니다.');
           this.availableBridges += 1;
@@ -2545,11 +2542,7 @@
       this.refreshCursor();
     }
 
-    spawnNewStation(reason, forceAllow = false) {
-      if (!forceAllow && this.stations.length >= CONFIG.simulation.maxNaturalStations) {
-        return null;
-      }
-
+    spawnNewStation(reason) {
       const area = this.playArea;
       const minX = area.centerX - area.width * 0.5 + 80;
       const maxX = area.centerX + area.width * 0.5 - 80;
@@ -2559,8 +2552,8 @@
       const shapes = [SHAPES.CIRCLE, SHAPES.TRIANGLE, SHAPES.SQUARE];
       const colors = CONFIG.colors.stationColors;
 
-      for (let attempt = 0; attempt < 180; attempt++) {
-        const minDist = attempt < 130 ? CONFIG.station.minDistance : 115;
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const minDist = attempt < 150 ? CONFIG.station.minDistance : (attempt < 240 ? 115 : 82);
         const pos = {
           x: minX + Math.random() * (maxX - minX),
           y: minY + Math.random() * (maxY - minY)
