@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>노드라인 (Nodeline) v1.2.3</title>
+  <title>노드라인 (Nodeline) v1.2.4</title>
   <meta name="application-name" content="노드라인 (Nodeline)">
-  <meta name="version" content="1.2.3">
+  <meta name="version" content="1.2.4">
   <meta name="theme-color" content="#F8F6F0">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -82,7 +82,7 @@
         <span class="res-label">열차</span>
         <span id="resTrainCount" class="res-count font-mono">1</span>
       </div>
-      <div class="resource-badge is-available" id="resCarriageBadge" title="열차당 최대 탑승 인원 (역 최대 30명 : 열차 최대 인원 = 2 : 1 → 15명)">
+      <div class="resource-badge is-available" id="resCarriageBadge" title="열차당 최대 탑승 인원 (역 최대 40명 : 열차 최대 인원 = 2 : 1 → 20명)">
         <svg class="res-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <rect x="2.5" y="5.5" width="15" height="9" rx="2" stroke="currentColor" stroke-width="1.8"/>
           <path d="M7.5 5.5V14.5M12.5 5.5V14.5" stroke="currentColor" stroke-width="1.5"/>
@@ -90,7 +90,7 @@
           <circle cx="14" cy="16.5" r="1.2" fill="currentColor"/>
         </svg>
         <span class="res-label">정원</span>
-        <span id="resCarriageCount" class="res-count font-mono">15명</span>
+        <span id="resCarriageCount" class="res-count font-mono">20명</span>
       </div>
     </div>
   </header>
@@ -197,15 +197,15 @@
     </button>
   </aside>
 
-  <!-- 혼잡 단계 경고 알림 배너 (27명 1차 · 28명 2차 · 29명 3차) -->
+  <!-- 혼잡 단계 경고 알림 배너 (37명 1차 · 38명 2차 · 39명 3차) -->
   <div id="warningBanner" class="warning-banner hidden" role="status" aria-live="polite">
     <span id="warningStageTag" class="warning-stage-tag">1차 경고</span>
-    <span id="warningBannerText" class="warning-banner-text">역 대기 인원이 27명에 도달했습니다.</span>
+    <span id="warningBannerText" class="warning-banner-text">역 대기 인원이 37명에 도달했습니다.</span>
   </div>
 
   <!-- 우측 하단 간결한 역 정보 텍스트 -->
   <section id="inspectorPanel" class="station-info-bottom-right hidden" aria-live="polite">
-    <div id="inspectLinePrimary" class="station-info-primary">역 01 (원형) · 대기 0/30명 · 정상</div>
+    <div id="inspectLinePrimary" class="station-info-primary">역 01 (원형) · 대기 0/40명 · 정상</div>
     <div id="inspectLineSecondary" class="station-info-secondary">경유 노선: 없음</div>
   </section>
 
@@ -249,7 +249,7 @@
         <div class="modal-brand-row">
           <img class="modal-brand-icon" src="icons/favicon-48x48.png" width="26" height="26" alt="노드라인 아이콘">
           <div class="modal-badge-info">게임 가이드</div>
-          <span class="modal-version-badge font-mono">v1.2.3</span>
+          <span class="modal-version-badge font-mono">v1.2.4</span>
         </div>
         <button id="btnCloseControlsGuideX" class="btn-icon-close" title="닫기 (ESC)" aria-label="닫기">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -311,8 +311,8 @@
           </div>
           <div class="guide-rules-grid">
             <div class="guide-rule-item">
-              <strong>역 30명 한도 & 2:1 정원</strong>
-              <span>대기 승객 30명 도달 시 1초 유예 후 게임오버(27·28·29명 경고). 열차 정원은 15명(2:1)입니다.</span>
+              <strong>역 40명 한도 & 2:1 정원</strong>
+              <span>대기 승객 40명 도달 시 1초 유예 후 게임오버(37·38·39명 경고). 열차 정원은 20명(2:1)입니다.</span>
             </div>
             <div class="guide-rule-item">
               <strong>신규 역 생성 주기</strong>
@@ -391,7 +391,7 @@
             <circle cx="17" cy="19" r="1.4" fill="currentColor"/>
           </svg>
           <span class="reward-name">객차 추가</span>
-          <span class="reward-sub font-mono">노선 열차 +1 (정원 15명)</span>
+          <span class="reward-sub font-mono">노선 열차 +1 (정원 20명)</span>
         </button>
 
         <button class="reward-option" data-reward="station">
@@ -428,7 +428,7 @@
     <div class="modal-card modal-card-gameover">
       <div class="modal-badge-danger">운행 중단</div>
       <h1 class="modal-title">게임 종료</h1>
-      <p id="gameOverReason" class="modal-desc">역 대기 인원이 한도(30명)에 도달하여 운행이 중단되었습니다.</p>
+      <p id="gameOverReason" class="modal-desc">역 대기 인원이 한도(40명)에 도달하여 운행이 중단되었습니다.</p>
 
       <div class="modal-stats-grid">
         <div class="modal-stat-box">

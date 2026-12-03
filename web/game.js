@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.2.3 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.2.4 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.2.3';
+  const APP_VERSION = '1.2.4';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -25,16 +25,16 @@
     playArea: { width: 1600, height: 896, margin: 100 },
     station: {
       maxLines: 5,
-      maxPassengers: 30,    // 30명 도달 시 1초 유예 후 게임오버
-      overflowGraceSec: 1.0, // 30명 도달 시 유예 시간 (게임 배속 비례)
-      warn1Threshold: 27,   // 27명 도달 시 1차 경고
-      warn2Threshold: 28,   // 28명 도달 시 2차 경고
-      warn3Threshold: 29,   // 29명 도달 시 3차 경고
+      maxPassengers: 40,    // 40명 도달 시 1초 유예 후 게임오버 (힐링 밸런스)
+      overflowGraceSec: 1.0, // 40명 도달 시 유예 시간 (게임 배속 비례)
+      warn1Threshold: 37,   // 37명 도달 시 1차 경고
+      warn2Threshold: 38,   // 38명 도달 시 2차 경고
+      warn3Threshold: 39,   // 39명 도달 시 3차 경고
       minDistance: 160,
       radius: 20
     },
     train: {
-      stationToTrainRatio: 1 / 2, // 역 최대 수용 인원(30명) : 열차 최대 수용 인원(15명) = 2 : 1
+      stationToTrainRatio: 1 / 2, // 역 최대 수용 인원(40명) : 열차 최대 수용 인원(20명) = 2 : 1
       baseSpeed: 130,
       crossingSpeedMultiplier: 0.6,
       crossingRadius: 24,
@@ -470,7 +470,7 @@
     }
 
     /**
-     * 역 최대 수용 인원(30명) : 열차 최대 수용 인원(15명) = 2 : 1 (반올림 정수 적용)
+     * 역 최대 수용 인원(40명) : 열차 최대 수용 인원(20명) = 2 : 1 (반올림 정수 적용)
      */
     getTrainMaxCapacity() {
       return Math.round(CONFIG.station.maxPassengers * CONFIG.train.stationToTrainRatio);
@@ -2060,7 +2060,7 @@
         }
       }
 
-      // 대기 승객 탑승 (열차당 고정 최대 정원 = 15명)
+      // 대기 승객 탑승 (열차당 고정 최대 정원 = 20명)
       const capacity = this.getTrainMaxCapacity();
       const availableSeats = Math.max(0, capacity - train.passengers.length);
 
@@ -2490,7 +2490,7 @@
         this.logEvent(`주간 보급 적용 — ${this.availableLines}호선 슬롯 및 열차 +1 추가`);
         this.showToast(`${this.availableLines}호선 추가 완료 (숫자 ${this.availableLines} 키 선택)`);
       } else if (type === 'carriage') {
-        // 열차 최대 정원은 15명(역 30명 : 열차 15명 = 2 : 1)으로 고정, 객차 추가 선택 시 기존 운행 노선에 새 열차 1대 추가 투입
+        // 열차 최대 정원은 20명(역 40명 : 열차 20명 = 2 : 1)으로 고정, 객차 추가 선택 시 기존 운행 노선에 새 열차 1대 추가 투입
         const validLines = this.lines.filter(l => l.stationIds.length >= 2);
         if (validLines.length > 0) {
           let targetLine = validLines[0];
@@ -3353,11 +3353,11 @@
     renderStationPassengers(ctx, station, pos) {
       const pCount = Math.min(station.passengers.length, CONFIG.station.maxPassengers);
       const iconSize = 4.2;
-      const cols = 6;
+      const cols = 8;
 
       for (let i = 0; i < pCount; i++) {
         const p = station.passengers[i];
-        const px = pos.x + (i % cols) * 9.5 - 23.75;
+        const px = pos.x + (i % cols) * 9.5 - 33.25;
         const py = pos.y + Math.floor(i / cols) * 10 + 28;
 
         ctx.fillStyle = p.targetColor;
@@ -3387,7 +3387,7 @@
     }
 
     renderTrains(ctx) {
-      const cap = this.getTrainMaxCapacity(); // 정원 15명 (역 30명 : 열차 15명 = 2 : 1)
+      const cap = this.getTrainMaxCapacity(); // 정원 20명 (역 40명 : 열차 20명 = 2 : 1)
       for (const train of this.trains) {
         const line = this.lines.find(l => l.id === train.lineId);
         if (!line || line.stationIds.length < 2) continue;
