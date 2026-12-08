@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.2 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.3 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.2';
+  const APP_VERSION = '1.4.3';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -330,6 +330,11 @@
       this.endpointChordUsed = false;
       this.endpointPingBursts = []; // [{ slot, kind: 'last'|'first', startTime, duration: 1000 }]
 
+      // 경고 역 포커스 이동 및 펄스 강조 상태
+      this.criticalWarningStationId = null;
+      this.cameraFocusAnim = null;
+      this.stationFocusPings = []; // [{ stationId, color, startTime, duration: 1500 }]
+
       // 호선 및 자원 상태
       this.activeLineSlot = 1;
       this.resetResources();
@@ -560,6 +565,9 @@
       this.isEKeyDown = false;
       this.endpointChordUsed = false;
       this.endpointPingBursts = [];
+      this.criticalWarningStationId = null;
+      this.cameraFocusAnim = null;
+      this.stationFocusPings = [];
       this.easterEggClaimed = false;
       this.isHoveringEasterEgg = false;
       this.isEasterEggReward = false;
@@ -1894,7 +1902,64 @@
     // ==========================================================================
     // 7. 시뮬레이션 루프 (1일=60초, 24h 즉시 날짜 변경, 2일 보급, 주간 1/6 확장)
     // ==========================================================================
+    focusCameraOnPosition(worldPos, options = {}) {
+      if (!worldPos) return;
+      this.cameraFocusAnim = {
+        startX: this.camera.x,
+        startY: this.camera.y,
+        targetX: worldPos.x,
+        targetY: worldPos.y,
+        startTime: performance.now(),
+        duration: options.duration || 360
+      };
+      if (options.stationId) {
+        const now = performance.now();
+        this.stationFocusPings = this.stationFocusPings.filter(
+          p => p.stationId !== options.stationId && (now - p.startTime < p.duration)
+        );
+        this.stationFocusPings.push({
+          stationId: options.stationId,
+          color: options.color || '#DC2626',
+          startTime: now,
+          duration: 1500
+        });
+      }
+    }
+
+    updateCameraFocusAnim() {
+      if (!this.cameraFocusAnim) return;
+      if (this.isDraggingCamera) {
+        this.cameraFocusAnim = null;
+        return;
+      }
+      const anim = this.cameraFocusAnim;
+      const elapsed = performance.now() - anim.startTime;
+      const t = Math.min(1, Math.max(0, elapsed / anim.duration));
+      // easeOutCubic: 빠르게 이동 후 부드럽게 안착 (현재 줌 배율 유지)
+      const ease = 1 - Math.pow(1 - t, 3);
+      this.camera.x = anim.startX + (anim.targetX - anim.startX) * ease;
+      this.camera.y = anim.startY + (anim.targetY - anim.startY) * ease;
+      if (t >= 1) {
+        this.cameraFocusAnim = null;
+      }
+    }
+
+    focusWarningStation() {
+      if (this.isGameOver || !this.criticalWarningStationId) return;
+      const st = this.stations.find(s => s.id === this.criticalWarningStationId);
+      if (!st) return;
+
+      const stage = this.getStationWarningStage(st.passengers.length);
+      const pingColor = stage >= 3 ? '#DC2626' : (stage === 2 ? '#EA580C' : '#D97706');
+      this.selectedStation = st;
+      this.updateInspector();
+      this.focusCameraOnPosition(st.position, { stationId: st.id, color: pingColor });
+      this.sfx.play('click');
+      this.showToast(`${st.name} 위치로 이동 (대기 ${st.passengers.length}/${CONFIG.station.maxPassengers}명)`);
+    }
+
     update(dt) {
+      this.updateCameraFocusAnim();
       if (!this.hasGameStarted || this.isPaused || this.isGameOver || this.isRewardModalOpen || this.isControlsGuideOpen) return;
 
       const gameDelta = dt * this.speed;
@@ -2200,6 +2265,7 @@
       if (!banner || !tag || !text) return;
 
       if (this.isGameOver) {
+        this.criticalWarningStationId = null;
         banner.classList.add('hidden');
         return;
       }
@@ -2217,10 +2283,12 @@
       }
 
       if (maxStage === 0 || !criticalStation) {
+        this.criticalWarningStationId = null;
         banner.classList.add('hidden');
         return;
       }
 
+      this.criticalWarningStationId = criticalStation.id;
       banner.classList.remove('hidden', 'warn-tier-1', 'warn-tier-2', 'warn-tier-3');
       banner.classList.add(`warn-tier-${maxStage}`);
 
@@ -2809,6 +2877,7 @@
       this.renderStations(ctx);
       this.renderTrains(ctx);
       this.renderLastConnectedStations(ctx);
+      this.renderStationFocusPings(ctx);
 
       ctx.restore();
     }
@@ -3839,8 +3908,56 @@
       }
     }
 
+    renderStationFocusPings(ctx) {
+      if (!this.stationFocusPings || this.stationFocusPings.length === 0) return;
+      const now = performance.now();
+      this.stationFocusPings = this.stationFocusPings.filter(p => now - p.startTime < p.duration);
+
+      for (const ping of this.stationFocusPings) {
+        const st = this.stations.find(s => s.id === ping.stationId);
+        if (!st) continue;
+
+        const progress = Math.min(1, (now - ping.startTime) / ping.duration);
+        const fade = progress > 0.72 ? (1 - progress) / 0.28 : 1;
+        const pos = st.position;
+        const color = ping.color || '#DC2626';
+
+        ctx.save();
+
+        // 이중 확산 파동 링
+        for (let k = 0; k < 2; k++) {
+          const waveP = (progress * 2.2 + k * 0.5) % 1;
+          const waveR = CONFIG.station.radius + 10 + waveP * 54;
+          const waveAlpha = (1 - waveP) * 0.65 * fade;
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = waveAlpha;
+          ctx.lineWidth = 3.2 * (1 - waveP * 0.45);
+          ctx.beginPath();
+          ctx.arc(pos.x, pos.y, waveR, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // 4방향 포커스 조준선
+        const tickIn = CONFIG.station.radius + 14;
+        const tickOut = CONFIG.station.radius + 26;
+        ctx.globalAlpha = 0.9 * fade;
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (let a = 0; a < 4; a++) {
+          const rad = a * Math.PI * 0.5;
+          ctx.beginPath();
+          ctx.moveTo(pos.x + Math.cos(rad) * tickIn, pos.y + Math.sin(rad) * tickIn);
+          ctx.lineTo(pos.x + Math.cos(rad) * tickOut, pos.y + Math.sin(rad) * tickOut);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+    }
+
     // ==========================================================================
-    // 10. 입력 이벤트 및 단축키 (1, 2, 4 배속 단축키 제거 → 1~9 호선 지정)
+    // 10. 입력 이벤트 및 단축키
     // ==========================================================================
     initEvents() {
       window.addEventListener('mousemove', (e) => {
@@ -4133,6 +4250,14 @@
     }
 
     bindUIButtons() {
+      const warningBanner = document.getElementById('warningBanner');
+      if (warningBanner) {
+        warningBanner.onclick = (e) => {
+          e.stopPropagation();
+          this.focusWarningStation();
+        };
+      }
+
       document.getElementById('btnPause').onclick = () => this.togglePause();
       document.getElementById('btnSpeed1').onclick = () => this.setSpeed(1);
       document.getElementById('btnSpeed2').onclick = () => this.setSpeed(2);
@@ -4292,6 +4417,7 @@
     }
 
     centerCamera(resetZoom = false) {
+      this.cameraFocusAnim = null;
       this.camera.x = this.playArea.centerX;
       this.camera.y = this.playArea.centerY;
       if (resetZoom) {

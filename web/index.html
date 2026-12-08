@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>노드라인 (Nodeline) v1.4.2</title>
+  <title>노드라인 (Nodeline) v1.4.3</title>
   <meta name="application-name" content="노드라인 (Nodeline)">
-  <meta name="version" content="1.4.2">
+  <meta name="version" content="1.4.3">
   <meta name="theme-color" content="#F8F6F0">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -198,10 +198,11 @@
     </button>
   </aside>
 
-  <!-- 혼잡 단계 경고 알림 배너 (37명 1차 · 38명 2차 · 39명 3차) -->
-  <div id="warningBanner" class="warning-banner hidden" role="status" aria-live="polite">
+  <!-- 혼잡 단계 경고 알림 배너 (37명 1차 · 38명 2차 · 39명 3차 · 클릭 시 해당 역으로 이동) -->
+  <div id="warningBanner" class="warning-banner hidden" role="button" tabindex="0" aria-live="polite" title="클릭하여 위험 역 위치로 카메라 이동">
     <span id="warningStageTag" class="warning-stage-tag">1차 경고</span>
     <span id="warningBannerText" class="warning-banner-text">역 대기 인원이 37명에 도달했습니다.</span>
+    <span class="warning-banner-action">위치 이동 ↗</span>
   </div>
 
   <!-- 우측 하단 간결한 역 정보 텍스트 -->
@@ -250,7 +251,7 @@
         <div class="modal-brand-row">
           <img class="modal-brand-icon" src="icons/favicon-48x48.png" width="26" height="26" alt="노드라인 아이콘">
           <div class="modal-badge-info">게임 가이드</div>
-          <span class="modal-version-badge font-mono">v1.4.2</span>
+          <span class="modal-version-badge font-mono">v1.4.3</span>
         </div>
         <button id="btnCloseControlsGuideX" class="btn-icon-close" title="닫기 (ESC)" aria-label="닫기">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
