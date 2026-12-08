@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.3 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.4 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.3';
+  const APP_VERSION = '1.4.4';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -330,10 +330,12 @@
       this.endpointChordUsed = false;
       this.endpointPingBursts = []; // [{ slot, kind: 'last'|'first', startTime, duration: 1000 }]
 
-      // 경고 역 포커스 이동 및 펄스 강조 상태
+      // 경고 역 포커스 이동 및 화면 밖 미연결 역 방향 안내 상태
       this.criticalWarningStationId = null;
       this.cameraFocusAnim = null;
       this.stationFocusPings = []; // [{ stationId, color, startTime, duration: 1500 }]
+      this.offscreenIndicators = []; // [{ station, x, y, radius, angle }]
+      this.hoveredOffscreenIndicatorId = null;
 
       // 호선 및 자원 상태
       this.activeLineSlot = 1;
@@ -568,6 +570,8 @@
       this.criticalWarningStationId = null;
       this.cameraFocusAnim = null;
       this.stationFocusPings = [];
+      this.offscreenIndicators = [];
+      this.hoveredOffscreenIndicatorId = null;
       this.easterEggClaimed = false;
       this.isHoveringEasterEgg = false;
       this.isEasterEggReward = false;
@@ -2880,6 +2884,9 @@
       this.renderStationFocusPings(ctx);
 
       ctx.restore();
+
+      // 화면 좌표계(1:1 픽셀) 오버레이: 화면 밖 미연결 역 방향 화살표 안내
+      this.renderOffscreenStationIndicators(ctx);
     }
 
     renderGrid(ctx) {
@@ -3956,6 +3963,258 @@
       }
     }
 
+    worldToScreen(wx, wy) {
+      const cx = this.canvas.width * 0.5;
+      const cy = this.canvas.height * 0.5;
+      return {
+        x: (wx - this.camera.x) * this.camera.zoom + cx,
+        y: (wy - this.camera.y) * this.camera.zoom + cy
+      };
+    }
+
+    findOffscreenIndicatorAt(sx, sy) {
+      if (!this.offscreenIndicators || this.offscreenIndicators.length === 0) return null;
+      for (let i = this.offscreenIndicators.length - 1; i >= 0; i--) {
+        const ind = this.offscreenIndicators[i];
+        const hitR = ind.radius + 7;
+        const dx = sx - ind.x;
+        const dy = sy - ind.y;
+        if (dx * dx + dy * dy <= hitR * hitR) {
+          return ind;
+        }
+      }
+      return null;
+    }
+
+    renderOffscreenStationIndicators(ctx) {
+      this.offscreenIndicators = [];
+      if (!this.hasGameStarted || this.isGameOver || this.isControlsGuideOpen || this.isRewardModalOpen) {
+        this.hoveredOffscreenIndicatorId = null;
+        return;
+      }
+
+      const width = this.canvas.width;
+      const height = this.canvas.height;
+      if (width < 260 || height < 220) return;
+
+      // 미연결(고립) 역 중 현재 뷰포트 바깥에 위치한 역 수집 (대기 승객 많은 순 우선)
+      const candidates = [];
+      for (const st of this.stations) {
+        if (st.connectedLineIds && st.connectedLineIds.length > 0) continue;
+        const scr = this.worldToScreen(st.position.x, st.position.y);
+        const isOffscreen = scr.x < 24 || scr.x > width - 24 || scr.y < 54 || scr.y > height - 54;
+        if (!isOffscreen) continue;
+        candidates.push({ station: st, scr });
+      }
+
+      if (candidates.length === 0) {
+        this.hoveredOffscreenIndicatorId = null;
+        return;
+      }
+
+      candidates.sort((a, b) => b.station.passengers.length - a.station.passengers.length);
+      const visibleList = candidates.slice(0, 8);
+
+      // 상단/하단 HUD와 좌측 도구 레일을 피한 안전 가장자리 박스
+      const minX = 112;
+      const maxX = width - 38;
+      const minY = 78;
+      const maxY = height - 76;
+      const boxCx = (minX + maxX) * 0.5;
+      const boxCy = (minY + maxY) * 0.5;
+      const halfW = Math.max(40, (maxX - minX) * 0.5);
+      const halfH = Math.max(40, (maxY - minY) * 0.5);
+
+      const placed = [];
+      for (const item of visibleList) {
+        const dx = item.scr.x - boxCx;
+        const dy = item.scr.y - boxCy;
+        const scaleX = dx !== 0 ? halfW / Math.abs(dx) : Infinity;
+        const scaleY = dy !== 0 ? halfH / Math.abs(dy) : Infinity;
+        const scale = Math.min(scaleX, scaleY);
+        let ex = boxCx + dx * scale;
+        let ey = boxCy + dy * scale;
+        const angle = Math.atan2(dy, dx);
+        const isVerticalEdge = scaleX <= scaleY;
+
+        // 같은 가장자리 근처에 겹치는 화살표 자동 분산
+        for (let iter = 0; iter < 6; iter++) {
+          let collided = false;
+          for (const other of placed) {
+            const dist = Math.hypot(ex - other.x, ey - other.y);
+            if (dist < 44) {
+              collided = true;
+              const push = (44 - dist) * 0.65 + 2;
+              if (isVerticalEdge) {
+                ey += (ey >= other.y ? push : -push);
+                ey = Math.max(minY, Math.min(maxY, ey));
+              } else {
+                ex += (ex >= other.x ? push : -push);
+                ex = Math.max(minX, Math.min(maxX, ex));
+              }
+            }
+          }
+          if (!collided) break;
+        }
+
+        placed.push({
+          station: item.station,
+          x: ex,
+          y: ey,
+          radius: 18,
+          angle
+        });
+      }
+
+      this.offscreenIndicators = placed;
+
+      const now = performance.now();
+      const pulse = (Math.sin(now * 0.006) + 1) * 0.5;
+      let hoveredItem = null;
+
+      for (const ind of placed) {
+        const st = ind.station;
+        const count = st.passengers.length;
+        const warnStage = this.getStationWarningStage(count);
+        const isHovered = this.hoveredOffscreenIndicatorId === st.id;
+        if (isHovered) hoveredItem = ind;
+
+        const accentColor = warnStage >= 3
+          ? '#DC2626'
+          : (warnStage === 2 ? '#EA580C' : ((warnStage === 1 || count >= 18) ? '#D97706' : (st.color || '#15529E')));
+
+        const r = ind.radius;
+        const scale = isHovered ? 1.12 : 1.0;
+
+        ctx.save();
+        ctx.translate(ind.x, ind.y);
+        ctx.scale(scale, scale);
+
+        // 은은한 외곽 펄스 링 (대기 승객이 많거나 경고 상태면 더 또렷)
+        ctx.save();
+        ctx.strokeStyle = accentColor;
+        ctx.globalAlpha = (warnStage > 0 || count >= 18) ? (0.28 + pulse * 0.42) : (0.16 + pulse * 0.22);
+        ctx.lineWidth = (warnStage > 0) ? 2.4 : 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, r + 3 + pulse * 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // 역 방향을 가리키는 바깥 화살표 팁
+        ctx.save();
+        ctx.rotate(ind.angle);
+        ctx.fillStyle = accentColor;
+        ctx.beginPath();
+        ctx.moveTo(r + 11, 0);
+        ctx.lineTo(r + 1, -6.5);
+        ctx.lineTo(r + 1, 6.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+
+        // 메인 원형 배지
+        ctx.save();
+        ctx.shadowColor = 'rgba(24, 28, 32, 0.18)';
+        ctx.shadowBlur = isHovered ? 12 : 7;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.strokeStyle = accentColor;
+        ctx.lineWidth = isHovered ? 2.6 : 2.1;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+
+        // 내부 역 심볼 (원/삼각/사각 + 고유 색상)
+        const sSize = 6.5;
+        ctx.fillStyle = st.color || '#15529E';
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 1.3;
+        if (st.shape === SHAPES.CIRCLE) {
+          ctx.beginPath();
+          ctx.arc(0, 0, sSize, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        } else if (st.shape === SHAPES.TRIANGLE) {
+          ctx.beginPath();
+          ctx.moveTo(0, -sSize - 1);
+          ctx.lineTo(sSize * 0.95, sSize * 0.7);
+          ctx.lineTo(-sSize * 0.95, sSize * 0.7);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.rect(-sSize * 0.85, -sSize * 0.85, sSize * 1.7, sSize * 1.7);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // 대기 승객이 1명 이상이면 작은 인원 배지 표시
+        if (count > 0) {
+          const badgeR = 8;
+          const bx = -r * 0.65;
+          const by = -r * 0.65;
+          ctx.fillStyle = accentColor;
+          ctx.beginPath();
+          ctx.arc(bx, by, badgeR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+
+          ctx.font = `800 9px ${this.canvasMonoFontFamily}`;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(count), bx, by + 0.5);
+          ctx.textBaseline = 'alphabetic';
+        }
+
+        ctx.restore();
+      }
+
+      // 호버 툴팁 (항상 화면 안쪽으로 깔끔히 클램핑)
+      if (hoveredItem) {
+        const st = hoveredItem.station;
+        const count = st.passengers.length;
+        const label = `${st.name} (미연결 · 대기 ${count}명) · 클릭 이동`;
+
+        ctx.save();
+        ctx.font = `700 11.5px ${this.canvasFontFamily}`;
+        const tw = ctx.measureText(label).width;
+        const bw = tw + 18;
+        const bh = 24;
+
+        let bx = hoveredItem.x - bw * 0.5;
+        let by = hoveredItem.y < height * 0.5 ? hoveredItem.y + 26 : hoveredItem.y - 26 - bh;
+        bx = Math.max(minX - 6, Math.min(width - bw - 14, bx));
+        by = Math.max(64, Math.min(height - bh - 58, by));
+
+        ctx.shadowColor = 'rgba(24, 28, 32, 0.14)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+        ctx.strokeStyle = st.color || '#15529E';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+          ctx.roundRect(bx, by, bw, bh, 6);
+        } else {
+          ctx.rect(bx, by, bw, bh);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = '#1E293B';
+        ctx.textAlign = 'center';
+        ctx.fillText(label, bx + bw * 0.5, by + 16);
+        ctx.restore();
+      }
+    }
+
     // ==========================================================================
     // 10. 입력 이벤트 및 단축키
     // ==========================================================================
@@ -3970,6 +4229,21 @@
         const worldPos = this.screenToWorld(e.clientX, e.clientY);
 
         if (e.button === 0) {
+          if (!this.isDeleteMode) {
+            const hitIndicator = this.findOffscreenIndicatorAt(e.clientX, e.clientY);
+            if (hitIndicator) {
+              const st = hitIndicator.station;
+              if (!this.connectingFromStation) {
+                this.selectedStation = st;
+                this.updateInspector();
+              }
+              this.focusCameraOnPosition(st.position, { stationId: st.id, color: st.color || '#15529E' });
+              this.sfx.play('click');
+              this.showToast(`${st.name} (미연결) 위치로 이동`);
+              return;
+            }
+          }
+
           const clickedStation = this.findStationAt(worldPos);
 
           if (this.isDeleteMode) {
@@ -4046,6 +4320,8 @@
         }
 
         this.isHoveringEasterEgg = !this.isDeleteMode && this.isPointInEasterEgg(this.mouseWorldPos);
+        const hoveredInd = !this.isDeleteMode ? this.findOffscreenIndicatorAt(e.clientX, e.clientY) : null;
+        this.hoveredOffscreenIndicatorId = hoveredInd ? hoveredInd.station.id : null;
       });
 
       window.addEventListener('mouseup', (e) => {
