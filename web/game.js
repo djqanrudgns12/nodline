@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.0 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.1 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.0';
+  const APP_VERSION = '1.4.1';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -324,15 +324,8 @@
       this.isControlsGuideOpen = true; // 최초 접속 시 조작법 가이드 모달 표시
       this.pendingWeeklyRewards = 0;
 
-      // Q+(숫자) 배속 제어 상태 (1~10배속)
+      // Q(시작점)/E(종점)+(숫자) 노선별 1초 3배 강조 상태
       this.isQKeyDown = false;
-      this.isQSpeedModeActive = false;
-      this.qSpeedModeTimeout = null;
-      this.lastQDigit = null;
-      this.lastQDigitTime = 0;
-
-      // W/E+(숫자) 노선별 종점·시작점 1초 3배 강조 상태
-      this.isWKeyDown = false;
       this.isEKeyDown = false;
       this.endpointChordUsed = false;
       this.endpointPingBursts = []; // [{ slot, kind: 'last'|'first', startTime, duration: 1000 }]
@@ -563,7 +556,7 @@
 
       this.showLastStationMarkers = false;
       this.showFirstStationMarkers = false;
-      this.isWKeyDown = false;
+      this.isQKeyDown = false;
       this.isEKeyDown = false;
       this.endpointChordUsed = false;
       this.endpointPingBursts = [];
@@ -3539,14 +3532,14 @@
     }
 
     /**
-     * W+(숫자) / E+(숫자) 조합: 해당 호선의 종점(W) 또는 시작점(E)을 1초간 3배 강도로 강조
+     * Q+(숫자) / E+(숫자) 조합: 해당 호선의 시작점(Q) 또는 종점(E)을 1초간 3배 강도로 강조
      */
     triggerEndpointBurst(kind, slotNum) {
-      if (slotNum < 1 || slotNum > 9) return;
+      if (slotNum < 1) return;
       const line = this.getLineBySlot(slotNum);
       const isLast = kind === 'last';
       const kindLabel = isLast ? '종점' : '시작점';
-      const keyLabel = isLast ? 'W' : 'E';
+      const keyLabel = isLast ? 'E' : 'Q';
 
       if (!line) {
         this.showToast(`${slotNum}호선은 아직 개통되지 않았습니다.`);
@@ -3575,7 +3568,7 @@
     }
 
     /**
-     * W 키 단축키: 노선별 종점(마지막 연결 역) 전체 표시 토글 (원래 동작)
+     * E 키 단축키: 노선별 종점(마지막 연결 역) 전체 표시 토글
      */
     toggleLastStationHighlight() {
       if (this.lines.length === 0) {
@@ -3594,15 +3587,15 @@
           return st ? `${l.name}: ${st.name}` : null;
         }).filter(Boolean);
 
-        this.showToast('노선별 종점 표시 켜짐 (W+숫자: 해당 호선 1초 3배 강조 · W: 끄기)');
-        this.logEvent(`[W] 노선별 종점: ${summaries.join(' · ')}`);
+        this.showToast('노선별 종점 표시 켜짐 (E+숫자: 해당 호선 1초 3배 강조 · E: 끄기)');
+        this.logEvent(`[E] 노선별 종점: ${summaries.join(' · ')}`);
       } else {
         this.showToast('노선별 종점 표시 해제');
       }
     }
 
     /**
-     * E 키 단축키: 노선별 시작점(첫 역) 전체 표시 토글 (원래 동작)
+     * Q 키 단축키: 노선별 시작점(첫 역) 전체 표시 토글
      */
     toggleFirstStationHighlight() {
       if (this.lines.length === 0) {
@@ -3621,15 +3614,15 @@
           return st ? `${l.name}: ${st.name}` : null;
         }).filter(Boolean);
 
-        this.showToast('노선별 시작점 표시 켜짐 (E+숫자: 해당 호선 1초 3배 강조 · E: 끄기)');
-        this.logEvent(`[E] 노선별 시작점: ${summaries.join(' · ')}`);
+        this.showToast('노선별 시작점 표시 켜짐 (Q+숫자: 해당 호선 1초 3배 강조 · Q: 끄기)');
+        this.logEvent(`[Q] 노선별 시작점: ${summaries.join(' · ')}`);
       } else {
         this.showToast('노선별 시작점 표시 해제');
       }
     }
 
     /**
-     * 캔버스 위 노선별 종점(W) 및 시작점(E) 기본 하이라이트 + W/E+숫자 1초 3배 강조 렌더링
+     * 캔버스 위 노선별 시작점(Q) 및 종점(E) 기본 하이라이트 + Q/E+숫자 1초 3배 강조 렌더링
      */
     renderLastConnectedStations(ctx) {
       const now = performance.now();
@@ -3972,35 +3965,30 @@
 
       window.addEventListener('keyup', (e) => {
         if (e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ' || e.key === 'ㅃ') {
+          const wasHeld = this.isQKeyDown;
           this.isQKeyDown = false;
-        }
-        if (e.code === 'KeyW' || e.key === 'w' || e.key === 'W' || e.key === 'ㅈ' || e.key === 'ㅉ') {
-          const wasHeld = this.isWKeyDown;
-          this.isWKeyDown = false;
-          // 숫자 조합 없이 W만 단독 입력한 경우 원래대로 전체 종점 토글
+          // 숫자 조합 없이 Q만 단독 입력한 경우 전체 시작점 토글
           if (wasHeld && !this.endpointChordUsed) {
-            this.toggleLastStationHighlight();
+            this.toggleFirstStationHighlight();
           }
         }
         if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'ㄷ' || e.key === 'ㄸ') {
           const wasHeld = this.isEKeyDown;
           this.isEKeyDown = false;
-          // 숫자 조합 없이 E만 단독 입력한 경우 원래대로 전체 시작점 토글
+          // 숫자 조합 없이 E만 단독 입력한 경우 전체 종점 토글
           if (wasHeld && !this.endpointChordUsed) {
-            this.toggleFirstStationHighlight();
+            this.toggleLastStationHighlight();
           }
         }
       });
 
       window.addEventListener('blur', () => {
         this.isQKeyDown = false;
-        this.isQSpeedModeActive = false;
-        this.isWKeyDown = false;
         this.isEKeyDown = false;
         this.endpointChordUsed = false;
       });
 
-      // 키보드 단축키: Ctrl/Q+(숫자) 1~10 배속 설정 및 단독 숫자 1~9 호선 지정
+      // 키보드 단축키: Shift/Ctrl+(숫자) 1~10배속, Q(시작점)/E(종점)+숫자 3배 강조, Z 취소 / R 복구
       window.addEventListener('keydown', (e) => {
         if (this.isControlsGuideOpen) {
           // 최초 실행 시에는 '시작하기' 버튼을 눌러야 게임 및 타이머가 시작됨
@@ -4018,7 +4006,7 @@
           this.closeControlsGuide();
         }
 
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'z' || e.key === 'Z')) {
+        if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z')) {
           e.preventDefault();
           if (!this.isRewardModalOpen) {
             if (e.shiftKey) this.redo();
@@ -4026,7 +4014,7 @@
           }
           return;
         }
-        if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Y')) {
+        if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyY' || e.key === 'y' || e.key === 'Y')) {
           e.preventDefault();
           if (!this.isRewardModalOpen) this.redo();
           return;
@@ -4045,33 +4033,14 @@
           return;
         }
 
-        // Q 키: 배속 제어 모드 (누른 상태 또는 연속 입력 프리픽스)
+        // Q(시작점) / E(종점) 키: 단독 누름은 전체 토글, 누른 채 숫자(1~9, 0) 조합 시 해당 호선 1초 3배 강조
         const isQ = e.code === 'KeyQ' || e.key === 'q' || e.key === 'Q' || e.key === 'ㅂ' || e.key === 'ㅃ';
-        if (isQ) {
-          e.preventDefault();
-          this.isQKeyDown = true;
-          this.isQSpeedModeActive = true;
-          if (this.qSpeedModeTimeout) {
-            clearTimeout(this.qSpeedModeTimeout);
-          }
-          this.qSpeedModeTimeout = setTimeout(() => {
-            this.isQSpeedModeActive = false;
-          }, 1800);
-
-          if (!e.repeat) {
-            this.showToast('배속 설정 모드: 숫자 1~9 (1~9배속), 0 (10배속)');
-          }
-          return;
-        }
-
-        // W / E 키: 단독 누름은 원래 전체 토글, 누른 채 숫자(1~9) 조합 시 해당 호선 1초 3배 강조
-        const isW = e.code === 'KeyW' || e.key === 'w' || e.key === 'W' || e.key === 'ㅈ' || e.key === 'ㅉ';
         const isE = e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'ㄷ' || e.key === 'ㄸ';
-        if (isW || isE) {
+        if ((isQ || isE) && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault();
           if (e.repeat) return;
 
-          if (isW) this.isWKeyDown = true;
+          if (isQ) this.isQKeyDown = true;
           else this.isEKeyDown = true;
           this.endpointChordUsed = false;
           return;
@@ -4103,38 +4072,17 @@
             return;
           }
 
-          if (this.isQKeyDown || this.isQSpeedModeActive) {
+          // Q+(숫자) 시작점 1초 3배 강조 / E+(숫자) 종점 1초 3배 강조 (현재 10단위 페이지 기준 1~9, 0)
+          if ((this.isQKeyDown || this.isEKeyDown) && inputDigit >= 0 && inputDigit <= 9) {
             e.preventDefault();
-            if (this.qSpeedModeTimeout) {
-              clearTimeout(this.qSpeedModeTimeout);
-              this.qSpeedModeTimeout = null;
-            }
-            this.isQSpeedModeActive = false;
-
-            const now = Date.now();
-            let targetSpeed = inputDigit === 0 ? 10 : inputDigit;
-            // 1 누른 직후 빠르게 0을 입력한 경우 (10배속 연속 입력 보조)
-            if (inputDigit === 0 && this.lastQDigit === 1 && (now - this.lastQDigitTime < 600)) {
-              targetSpeed = 10;
-            }
-
-            this.lastQDigit = inputDigit;
-            this.lastQDigitTime = now;
-            this.setSpeed(targetSpeed);
-            return;
-          }
-
-          // W+(숫자) 종점 1초 3배 강조 / E+(숫자) 시작점 1초 3배 강조 (현재 10단위 페이지 기준 1~9, 0)
-          if ((this.isWKeyDown || this.isEKeyDown) && inputDigit >= 0 && inputDigit <= 9) {
-            e.preventDefault();
-            const targetKind = this.isWKeyDown ? 'last' : 'first';
+            const targetKind = this.isQKeyDown ? 'first' : 'last';
             const targetSlot = this.digitToPagedLineSlot(inputDigit);
             this.endpointChordUsed = true;
             this.triggerEndpointBurst(targetKind, targetSlot);
             return;
           }
 
-          // Q/W/E 조합이 아닌 단독 숫자 1~9, 0: 현재 페이지의 호선 슬롯 직접 지정 (1~10, 11~20...)
+          // 단독 숫자 1~9, 0: 현재 페이지의 호선 슬롯 직접 지정 (1~10, 11~20...)
           if (!e.ctrlKey && !e.metaKey && !e.altKey && inputDigit >= 0 && inputDigit <= 9) {
             e.preventDefault();
             const targetSlot = this.digitToPagedLineSlot(inputDigit);
@@ -4173,7 +4121,8 @@
           this.showToast(`보유 다리: ${this.availableBridges}개 (1일마다 +1 정기 지급)`);
         } else if (e.key === 't' || e.key === 'T') {
           this.showToast(`보유 터널: ${this.availableTunnels}개 (2일마다 +1 정기 지급)`);
-        } else if (e.key === 'u' || e.key === 'U') {
+        } else if ((e.code === 'KeyZ' || e.key === 'z' || e.key === 'Z' || e.key === 'ㅋ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
           this.undo();
         } else if (e.key === 'r' || e.key === 'R') {
           this.redo();
@@ -4191,7 +4140,7 @@
       const btnSpeedCustom = document.getElementById('btnSpeedCustom');
       if (btnSpeedCustom) {
         btnSpeedCustom.onclick = () => {
-          this.showToast(`현재 ${this.speed}배속 · Shift+(1~9: 1~9배속, 0: 10배속) 또는 Q+숫자`);
+          this.showToast(`현재 ${this.speed}배속 · Shift+(1~9: 1~9배속, 0: 10배속)`);
         };
       }
       this.setSpeed(this.speed, false);
@@ -4414,7 +4363,7 @@
           btnCustom.textContent = `${clamped}x`;
           btnCustom.classList.remove('hidden');
           btnCustom.classList.add('active');
-          btnCustom.title = `현재 배속: ${clamped}배속 (단축키: Shift+1~9, Shift+0 또는 Q+숫자)`;
+          btnCustom.title = `현재 배속: ${clamped}배속 (단축키: Shift+1~9, Shift+0)`;
         } else {
           btnCustom.classList.add('hidden');
           btnCustom.classList.remove('active');
