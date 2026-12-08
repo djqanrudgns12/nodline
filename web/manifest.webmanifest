@@ -1,7 +1,7 @@
 {
   "name": "노드라인 (Nodeline)",
   "short_name": "노드라인",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "산과 강 지형 위에 지하철 노선을 구축하고 승객을 수송하는 2D 지하철 운영 시뮬레이션",
   "start_url": "./",
   "scope": "./",

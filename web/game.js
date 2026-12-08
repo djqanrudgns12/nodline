@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.1 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.2 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.1';
+  const APP_VERSION = '1.4.2';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -4100,7 +4100,7 @@
           } else {
             this.cancelConnecting();
           }
-        } else if (e.key === 'c' || e.key === 'C' || e.key === 'Home') {
+        } else if (e.code === 'KeyC' || e.key === 'c' || e.key === 'C' || e.key === 'ㅊ' || e.key === 'Home') {
           this.centerCamera();
         } else if (e.code === 'KeyX' || e.key === 'x' || e.key === 'X') {
           e.preventDefault();
@@ -4236,7 +4236,7 @@
       document.getElementById('btnRestartGame').onclick = () => {
         document.getElementById('gameOverModal').classList.add('hidden');
         this.initMap();
-        this.centerCamera();
+        this.centerCamera(true);
       };
 
       // 주간 5종 보급 선택 버튼
@@ -4291,12 +4291,14 @@
       banner.classList.remove('hidden');
     }
 
-    centerCamera() {
+    centerCamera(resetZoom = false) {
       this.camera.x = this.playArea.centerX;
       this.camera.y = this.playArea.centerY;
-      this.camera.zoom = 0.95;
-      const zoomDisplay = document.getElementById('zoomLevelDisplay');
-      if (zoomDisplay) zoomDisplay.textContent = '95%';
+      if (resetZoom) {
+        this.camera.zoom = 0.95;
+        const zoomDisplay = document.getElementById('zoomLevelDisplay');
+        if (zoomDisplay) zoomDisplay.textContent = '95%';
+      }
       this.showToast('카메라 중앙 정렬');
     }
 
