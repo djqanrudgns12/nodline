@@ -3,7 +3,7 @@
 extends Node
 
 const APP_NAME := "노드라인 (Nodeline)"
-const APP_VERSION := "1.4.4"
+const APP_VERSION := "1.4.5"
 
 var balance: GameBalanceConfig
 

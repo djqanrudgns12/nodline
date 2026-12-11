@@ -4,7 +4,7 @@ const path = require('path');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = __dirname;
-const APP_VERSION = '1.4.4';
+const APP_VERSION = '1.4.5';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=UTF-8',

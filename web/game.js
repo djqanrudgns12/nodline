@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.4 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.4.5 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.4';
+  const APP_VERSION = '1.4.5';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -1754,12 +1754,16 @@
 
       if (startOffset && existingCount > 0) {
         if (line.stationIds.length >= 3) {
-          startIdx = Math.floor(line.stationIds.length / 2) % line.stationIds.length;
+          const segCount = line.isCircular ? line.stationIds.length : (line.stationIds.length - 1);
+          const phase = (existingCount * 0.6180339887) % 1;
+          startIdx = Math.floor(phase * segCount) % segCount;
           startDir = (existingCount % 2 === 1 && !line.isCircular) ? -1 : 1;
+          if (startDir === -1 && startIdx === 0) startIdx = segCount;
+          startProg = ((existingCount * 0.37) % 0.8);
         } else {
-          startIdx = line.stationIds.length - 1;
-          startDir = -1;
-          startProg = existingCount > 1 ? 0.5 : 0;
+          startIdx = existingCount % 2 === 1 ? 1 : 0;
+          startDir = startIdx === 1 ? -1 : 1;
+          startProg = ((existingCount * 0.35) % 0.8);
         }
       }
 
@@ -2616,30 +2620,14 @@
         this.logEvent(`주간 보급 적용 — ${this.availableLines}호선 슬롯 및 열차 +1 추가`);
         this.showToast(`${this.availableLines}호선 추가 완료 (숫자 ${keyHint} 키 선택${pageHint})`);
       } else if (type === 'carriage') {
-        // 열차 최대 정원은 20명(역 40명 : 열차 20명 = 2 : 1)으로 고정, 객차 추가 선택 시 기존 운행 노선에 새 열차 1대 추가 투입
+        // 열차 최대 정원은 20명(역 40명 : 열차 20명 = 2 : 1)으로 고정, 객차 추가 선택 시 운행 중인 모든 노선에 열차 1대씩 일괄 투입
         const validLines = this.lines.filter(l => l.stationIds.length >= 2);
         if (validLines.length > 0) {
-          let targetLine = validLines[0];
-          let bestMetric = Infinity;
-
           for (const line of validLines) {
-            const trainsOnLine = this.trains.filter(t => t.lineId === line.id).length;
-            let waitingSum = 0;
-            for (const stId of line.stationIds) {
-              const st = this.stations.find(s => s.id === stId);
-              if (st) waitingSum += st.passengers.length;
-            }
-            const metric = trainsOnLine * 1000 - waitingSum;
-            if (metric < bestMetric) {
-              bestMetric = metric;
-              targetLine = line;
-            }
+            this.spawnTrainOnLine(line, false, true);
           }
-
-          this.spawnTrainOnLine(targetLine, false, true);
-          const countOnLine = this.trains.filter(t => t.lineId === targetLine.id).length;
-          this.logEvent(`주간 보급 적용 — ${targetLine.name} 열차 +1 추가 투입 (운행 ${countOnLine}대 · 정원 ${trainCap}명)`);
-          this.showToast(`${targetLine.name}에 새 열차 1대 투입 완료 (정원 ${trainCap}명)`);
+          this.logEvent(`주간 보급 적용 — 운행 중인 모든 노선(${validLines.length}개)에 열차 +1씩 일괄 투입 (정원 ${trainCap}명)`);
+          this.showToast(`모든 노선(${validLines.length}개)에 열차 +1씩 투입 완료! (정원 ${trainCap}명)`);
         } else {
           this.extraPendingTrains += 1;
           this.logEvent(`주간 보급 적용 — 예비 열차 +1 확보 (노선 개통 시 추가 투입 · 정원 ${trainCap}명)`);
@@ -4841,12 +4829,13 @@
         const isSelected = this.activeLineSlot === s;
         const keyHint = this.getSlotShortcutDigit(s);
 
+        const trainCountOnLine = isBuilt ? this.trains.filter(t => t.lineId === line.id).length : 0;
         btn.classList.toggle('is-built', isBuilt);
         btn.classList.toggle('is-selected', isSelected);
         btn.textContent = isCircular ? `${s}↻` : `${s}`;
         btn.title = isCircular
-          ? `${s}호선 (순환 운행 중 · 숫자 ${keyHint} / 우클릭 철거)`
-          : (isBuilt ? `${s}호선 연장 (숫자 ${keyHint} / 우클릭 철거)` : `${s}호선 신설 대기 (숫자 ${keyHint})`);
+          ? `${s}호선 (순환 · 열차 ${trainCountOnLine}대 · 숫자 ${keyHint} / 우클릭 철거)`
+          : (isBuilt ? `${s}호선 연장 (열차 ${trainCountOnLine}대 · 숫자 ${keyHint} / 우클릭 철거)` : `${s}호선 신설 대기 (숫자 ${keyHint})`);
       }
     }
 

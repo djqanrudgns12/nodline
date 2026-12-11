@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>노드라인 (Nodeline) v1.4.4</title>
+  <title>노드라인 (Nodeline) v1.4.5</title>
   <meta name="application-name" content="노드라인 (Nodeline)">
-  <meta name="version" content="1.4.4">
+  <meta name="version" content="1.4.5">
   <meta name="theme-color" content="#F8F6F0">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -73,7 +73,7 @@
         <span class="res-label">터널</span>
         <span id="resTunnelCount" class="res-count font-mono">1</span>
       </div>
-      <div class="resource-badge is-available" id="resTrainBadge" title="보유 및 운행 열차 수 (객차 보급 시 기존 노선에 열차 +1 투입)">
+      <div class="resource-badge is-available" id="resTrainBadge" title="보유 및 운행 열차 수 (객차 보급 시 운행 중인 모든 노선에 열차 +1씩 투입)">
         <svg class="res-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <rect x="4" y="3" width="12" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
           <path d="M4 8.5H16M7 15L5 17.5M13 15L15 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -251,7 +251,7 @@
         <div class="modal-brand-row">
           <img class="modal-brand-icon" src="icons/favicon-48x48.png" width="26" height="26" alt="노드라인 아이콘">
           <div class="modal-badge-info">게임 가이드</div>
-          <span class="modal-version-badge font-mono">v1.4.4</span>
+          <span class="modal-version-badge font-mono">v1.4.5</span>
         </div>
         <button id="btnCloseControlsGuideX" class="btn-icon-close" title="닫기 (ESC)" aria-label="닫기">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -393,7 +393,7 @@
             <circle cx="17" cy="19" r="1.4" fill="currentColor"/>
           </svg>
           <span class="reward-name">객차 추가</span>
-          <span class="reward-sub font-mono">노선 열차 +1 (정원 20명)</span>
+          <span class="reward-sub font-mono">전체 노선 열차 +1 (정원 20명)</span>
         </button>
 
         <button class="reward-option" data-reward="station">
