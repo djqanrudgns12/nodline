@@ -1,5 +1,5 @@
 /**
- * 노드라인 (Nodeline) v1.4.5 — 노르딕 아키텍처 라이트
+ * 노드라인 (Nodeline) v1.5.0 — 노르딕 아키텍처 라이트
  * HTML5 Canvas 시뮬레이션 엔진
  */
 
@@ -10,7 +10,7 @@
   // 1. 설정 상수 (Game Config)
   // ==========================================================================
   const APP_NAME = '노드라인 (Nodeline)';
-  const APP_VERSION = '1.4.5';
+  const APP_VERSION = '1.5.0';
   window.NODELINE_VERSION = APP_VERSION;
 
   const CONFIG = {
@@ -307,11 +307,25 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d', { willReadFrequently: true }) || canvas.getContext('2d');
       this.sfx = new SoundFX();
+      this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
       this.camera = {
         x: CONFIG.playArea.margin + CONFIG.playArea.width * 0.5,
         y: CONFIG.playArea.margin + CONFIG.playArea.height * 0.5,
-        zoom: 0.95
+        zoom: this.getDefaultZoom()
+      };
+
+      this.touchState = {
+        mode: 'none',
+        startX: 0,
+        startY: 0,
+        lastX: 0,
+        lastY: 0,
+        moved: false,
+        startStation: null,
+        pinchDist: 0,
+        pinchMidX: 0,
+        pinchMidY: 0
       };
 
       this.startSimTime = CONFIG.simulation.startHour * 3600;
@@ -320,8 +334,11 @@
       this.isPaused = false;
       this.isGameOver = false;
       this.isRewardModalOpen = false;
+      this.gameMode = 'casual';        // 'casual' | 'sandbox'
+      this.platformMode = 'pc';        // 'pc' | 'mobile'
+      this.isLobbyOpen = true;         // 최초 접속 시 로비(모드·기기 선택) 표시
       this.hasGameStarted = false;     // '시작하기' 버튼 클릭 전까지 타이머 정지
-      this.isControlsGuideOpen = true; // 최초 접속 시 조작법 가이드 모달 표시
+      this.isControlsGuideOpen = false;
       this.pendingWeeklyRewards = 0;
 
       // Q(시작점)/E(종점)+(숫자) 노선별 1초 3배 강조 상태
@@ -399,10 +416,18 @@
       this.lastRecordedDay = 0;
 
       this.resize();
+      this.applyModeAndPlatform(this.gameMode, this.platformMode);
+      this.showLobbyStep('mode');
       this.initFontPreference();
       this.initEvents();
       this.initMap();
+      const zoomDisplayInit = document.getElementById('zoomLevelDisplay');
+      if (zoomDisplayInit) zoomDisplayInit.textContent = `${Math.round(this.camera.zoom * 100)}%`;
       window.addEventListener('resize', () => this.resize());
+      window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120));
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', () => this.resize());
+      }
     }
 
     initFontPreference() {
@@ -505,9 +530,34 @@
       return { expandPct };
     }
 
+    getDefaultZoom() {
+      const w = (window.visualViewport ? window.visualViewport.width : window.innerWidth) || 1280;
+      if (this.platformMode === 'mobile') {
+        return w <= 600 ? 0.56 : 0.72;
+      }
+      return 0.95;
+    }
+
+    applyZoomByFactor(factor, anchorScreenX = null, anchorScreenY = null) {
+      const sx = anchorScreenX !== null ? anchorScreenX : this.canvas.width * 0.5;
+      const sy = anchorScreenY !== null ? anchorScreenY : this.canvas.height * 0.5;
+      const before = this.screenToWorld(sx, sy);
+
+      this.camera.zoom = Math.min(Math.max(this.camera.zoom * factor, 0.35), 2.8);
+
+      const after = this.screenToWorld(sx, sy);
+      this.camera.x += (before.x - after.x);
+      this.camera.y += (before.y - after.y);
+
+      const zoomDisplay = document.getElementById('zoomLevelDisplay');
+      if (zoomDisplay) zoomDisplay.textContent = `${Math.round(this.camera.zoom * 100)}%`;
+    }
+
     resize() {
-      this.canvas.width = window.innerWidth;
-      this.canvas.height = window.innerHeight;
+      const vw = window.visualViewport ? Math.round(window.visualViewport.width) : window.innerWidth;
+      const vh = window.visualViewport ? Math.round(window.visualViewport.height) : window.innerHeight;
+      this.canvas.width = Math.max(1, vw);
+      this.canvas.height = Math.max(1, vh);
     }
 
     getSlotColor(slot) {
@@ -1521,9 +1571,12 @@
     /**
      * 마우스 월드 좌표에서 가장 가까운 노선 구간 탐색
      */
-    findLineSegmentAt(worldPos) {
+    findLineSegmentAt(worldPos, isTouch = false) {
       if (!worldPos || this.lines.length === 0) return null;
-      const threshold = Math.max(12, 14 / Math.max(0.4, this.camera.zoom));
+      const touchMode = isTouch || this.platformMode === 'mobile';
+      const basePx = touchMode ? 24 : 14;
+      const minPx = touchMode ? 18 : 12;
+      const threshold = Math.max(minPx, basePx / Math.max(0.35, this.camera.zoom));
       let best = null;
       let bestDist = threshold;
 
@@ -1968,7 +2021,7 @@
 
     update(dt) {
       this.updateCameraFocusAnim();
-      if (!this.hasGameStarted || this.isPaused || this.isGameOver || this.isRewardModalOpen || this.isControlsGuideOpen) return;
+      if (!this.hasGameStarted || this.isLobbyOpen || this.isPaused || this.isGameOver || this.isRewardModalOpen || this.isControlsGuideOpen) return;
 
       const gameDelta = dt * this.speed;
       this.simTime += gameDelta * (86400 / CONFIG.simulation.dayDurationRealSec);
@@ -2787,6 +2840,7 @@
     // 8. 적응형 명도 마우스 커서 (밝은 곳 검은색 / 어두운 곳 흰색)
     // ==========================================================================
     updateAdaptiveCursor(clientX, clientY) {
+      if (this.isTouchDevice || this.platformMode === 'mobile') return;
       if (clientX < 0 || clientY < 0 || clientX >= window.innerWidth || clientY >= window.innerHeight) {
         return;
       }
@@ -3976,7 +4030,7 @@
 
     renderOffscreenStationIndicators(ctx) {
       this.offscreenIndicators = [];
-      if (!this.hasGameStarted || this.isGameOver || this.isControlsGuideOpen || this.isRewardModalOpen) {
+      if (!this.hasGameStarted || this.isLobbyOpen || this.isGameOver || this.isControlsGuideOpen || this.isRewardModalOpen) {
         this.hoveredOffscreenIndicatorId = null;
         return;
       }
@@ -4003,11 +4057,15 @@
       candidates.sort((a, b) => b.station.passengers.length - a.station.passengers.length);
       const visibleList = candidates.slice(0, 8);
 
-      // 상단/하단 HUD와 좌측 도구 레일을 피한 안전 가장자리 박스
-      const minX = 112;
-      const maxX = width - 38;
-      const minY = 78;
-      const maxY = height - 76;
+      // 상단/하단 HUD와 좌측 도구 레일을 피한 안전 가장자리 박스 (선택된 PC/모바일 플랫폼 모드 기준)
+      const isCompactViewport = this.platformMode === 'mobile';
+      const adminPanel = document.getElementById('sandboxAdminPanel');
+      const isAdminExpanded = this.gameMode === 'sandbox' && adminPanel &&
+        !adminPanel.classList.contains('hidden') && !adminPanel.classList.contains('is-collapsed');
+      const minX = isCompactViewport ? 28 : 112;
+      const maxX = width - (isCompactViewport ? 28 : (isAdminExpanded ? 296 : 38));
+      const minY = isCompactViewport ? 104 : 78;
+      const maxY = height - (isCompactViewport ? 122 : 76);
       const boxCx = (minX + maxX) * 0.5;
       const boxCy = (minY + maxY) * 0.5;
       const halfW = Math.max(40, (maxX - minX) * 0.5);
@@ -4213,7 +4271,7 @@
       }, { passive: true });
 
       this.canvas.addEventListener('mousedown', (e) => {
-        if (this.isRewardModalOpen || this.isGameOver || this.isControlsGuideOpen) return;
+        if (this.isLobbyOpen || this.isRewardModalOpen || this.isGameOver || this.isControlsGuideOpen) return;
         const worldPos = this.screenToWorld(e.clientX, e.clientY);
 
         if (e.button === 0) {
@@ -4317,7 +4375,7 @@
           this.isDraggingCamera = false;
         }
 
-        if (!this.isRewardModalOpen && !this.isGameOver && !this.isControlsGuideOpen && this.connectingFromStation && e.button === 0) {
+        if (!this.isLobbyOpen && !this.isRewardModalOpen && !this.isGameOver && !this.isControlsGuideOpen && this.connectingFromStation && e.button === 0) {
           const target = this.findStationAt(this.mouseWorldPos);
           if (target && target.id !== this.connectingFromStation.id) {
             this.connectStations(this.connectingFromStation, target);
@@ -4328,19 +4386,230 @@
 
       this.canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        if (this.isRewardModalOpen || this.isControlsGuideOpen) return;
+        if (this.isLobbyOpen || this.isRewardModalOpen || this.isControlsGuideOpen) return;
         const factor = e.deltaY < 0 ? 1.12 : 0.89;
-        const mouseBefore = this.screenToWorld(e.clientX, e.clientY);
-
-        this.camera.zoom = Math.min(Math.max(this.camera.zoom * factor, 0.4), 2.8);
-
-        const mouseAfter = this.screenToWorld(e.clientX, e.clientY);
-        this.camera.x += (mouseBefore.x - mouseAfter.x);
-        this.camera.y += (mouseBefore.y - mouseAfter.y);
-
-        const zoomDisplay = document.getElementById('zoomLevelDisplay');
-        if (zoomDisplay) zoomDisplay.textContent = `${Math.round(this.camera.zoom * 100)}%`;
+        this.applyZoomByFactor(factor, e.clientX, e.clientY);
       }, { passive: false });
+
+      // 모바일/태블릿 멀티터치 지원: 1손가락 탭·드래그 노선 연결 & 지도 이동, 2손가락 핀치 줌·이동
+      this.canvas.addEventListener('touchstart', (e) => {
+        this.isTouchDevice = true;
+        this.sfx.init();
+        if (this.isLobbyOpen || this.isRewardModalOpen || this.isGameOver || this.isControlsGuideOpen) return;
+        e.preventDefault();
+
+        const touches = e.touches;
+        if (touches.length >= 2) {
+          const t0 = touches[0];
+          const t1 = touches[1];
+          this.cameraFocusAnim = null;
+          this.isDraggingCamera = false;
+          this.touchState.mode = 'pinch';
+          this.touchState.startStation = null;
+          this.touchState.pinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          this.touchState.pinchMidX = (t0.clientX + t1.clientX) * 0.5;
+          this.touchState.pinchMidY = (t0.clientY + t1.clientY) * 0.5;
+          return;
+        }
+
+        const t = touches[0];
+        const sx = t.clientX;
+        const sy = t.clientY;
+        const worldPos = this.screenToWorld(sx, sy);
+        this.mouseScreenPos = { x: sx, y: sy };
+        this.mouseWorldPos = worldPos;
+
+        this.touchState.startX = sx;
+        this.touchState.startY = sy;
+        this.touchState.lastX = sx;
+        this.touchState.lastY = sy;
+        this.touchState.moved = false;
+        this.touchState.startStation = null;
+
+        // 1) 화면 밖 미연결 역 방향 화살표 탭
+        if (!this.isDeleteMode) {
+          const hitInd = this.findOffscreenIndicatorAt(sx, sy);
+          if (hitInd) {
+            const st = hitInd.station;
+            if (!this.connectingFromStation) {
+              this.selectedStation = st;
+              this.updateInspector();
+            }
+            this.focusCameraOnPosition(st.position, { stationId: st.id, color: st.color || '#15529E' });
+            this.sfx.play('click');
+            this.showToast(`${st.name} (미연결) 위치로 이동`);
+            this.touchState.mode = 'handled';
+            return;
+          }
+        }
+
+        // 2) 삭제 모드: 탭이면 선로 삭제, 드래그면 지도 이동
+        if (this.isDeleteMode) {
+          this.hoveredDeleteSegment = this.findLineSegmentAt(worldPos, true);
+          this.touchState.mode = 'delete_or_pan';
+          return;
+        }
+
+        // 3) 일반 노선 모드: 역 탭/드래그 연결 또는 빈 공간 지도 이동
+        const hitStation = this.findStationAt(worldPos, true);
+        if (hitStation) {
+          if (this.connectingFromStation && this.connectingFromStation.id !== hitStation.id) {
+            this.connectStations(this.connectingFromStation, hitStation);
+            this.cancelConnecting();
+            this.touchState.mode = 'handled';
+            return;
+          }
+          if (this.connectingFromStation && this.connectingFromStation.id === hitStation.id) {
+            this.cancelConnecting();
+            this.touchState.mode = 'handled';
+            return;
+          }
+          this.connectingFromStation = hitStation;
+          this.selectedStation = hitStation;
+          this.updateInspector();
+          this.showConnectingBanner(hitStation);
+          this.sfx.play('click');
+          this.touchState.mode = 'station';
+          this.touchState.startStation = hitStation;
+          return;
+        }
+
+        // 4) 3주차 우측 상단 이스터에그 로고 탭
+        if (this.isPointInEasterEgg(worldPos)) {
+          if (this.connectingFromStation) this.cancelConnecting();
+          this.triggerEasterEggReward();
+          this.touchState.mode = 'handled';
+          return;
+        }
+
+        // 5) 빈 공간: 1손가락 지도 드래그 이동 (짧게 탭하면 연결 취소)
+        this.cameraFocusAnim = null;
+        this.touchState.mode = 'pan';
+      }, { passive: false });
+
+      this.canvas.addEventListener('touchmove', (e) => {
+        if (this.isLobbyOpen || this.isRewardModalOpen || this.isGameOver || this.isControlsGuideOpen) return;
+        e.preventDefault();
+
+        const touches = e.touches;
+        if (touches.length >= 2) {
+          const t0 = touches[0];
+          const t1 = touches[1];
+          const newDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const midX = (t0.clientX + t1.clientX) * 0.5;
+          const midY = (t0.clientY + t1.clientY) * 0.5;
+
+          if (this.touchState.mode !== 'pinch' || this.touchState.pinchDist <= 0) {
+            this.touchState.mode = 'pinch';
+            this.touchState.pinchDist = newDist;
+            this.touchState.pinchMidX = midX;
+            this.touchState.pinchMidY = midY;
+            return;
+          }
+
+          // 두 손가락 중심 이동(팬)
+          const dx = (midX - this.touchState.pinchMidX) / this.camera.zoom;
+          const dy = (midY - this.touchState.pinchMidY) / this.camera.zoom;
+          this.camera.x -= dx;
+          this.camera.y -= dy;
+
+          // 핀치 줌
+          if (newDist > 10 && this.touchState.pinchDist > 10) {
+            const factor = newDist / this.touchState.pinchDist;
+            if (Math.abs(factor - 1) > 0.002) {
+              this.applyZoomByFactor(factor, midX, midY);
+            }
+          }
+
+          this.touchState.pinchDist = newDist;
+          this.touchState.pinchMidX = midX;
+          this.touchState.pinchMidY = midY;
+          return;
+        }
+
+        if (touches.length !== 1) return;
+        const t = touches[0];
+        const sx = t.clientX;
+        const sy = t.clientY;
+        const moveDist = Math.hypot(sx - this.touchState.startX, sy - this.touchState.startY);
+        if (moveDist >= 10) {
+          this.touchState.moved = true;
+        }
+
+        this.mouseScreenPos = { x: sx, y: sy };
+        this.mouseWorldPos = this.screenToWorld(sx, sy);
+
+        if (this.touchState.mode === 'pan' || (this.touchState.mode === 'delete_or_pan' && this.touchState.moved)) {
+          const dx = (sx - this.touchState.lastX) / this.camera.zoom;
+          const dy = (sy - this.touchState.lastY) / this.camera.zoom;
+          this.camera.x -= dx;
+          this.camera.y -= dy;
+          this.hoveredDeleteSegment = null;
+        } else if (this.touchState.mode === 'station') {
+          this.hoveredStation = this.findStationAt(this.mouseWorldPos, true);
+        }
+
+        this.touchState.lastX = sx;
+        this.touchState.lastY = sy;
+      }, { passive: false });
+
+      const finishTouch = (e) => {
+        if (e.touches && e.touches.length >= 2) {
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          this.touchState.mode = 'pinch';
+          this.touchState.pinchDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          this.touchState.pinchMidX = (t0.clientX + t1.clientX) * 0.5;
+          this.touchState.pinchMidY = (t0.clientY + t1.clientY) * 0.5;
+          return;
+        }
+
+        if (e.touches && e.touches.length === 1) {
+          // 핀치에서 1손가락 남긴 경우 자연스럽게 팬으로 이어받기
+          const t = e.touches[0];
+          this.touchState.mode = 'pan';
+          this.touchState.startX = t.clientX;
+          this.touchState.startY = t.clientY;
+          this.touchState.lastX = t.clientX;
+          this.touchState.lastY = t.clientY;
+          this.touchState.moved = true;
+          return;
+        }
+
+        const mode = this.touchState.mode;
+        const moved = this.touchState.moved;
+        const worldPos = this.mouseWorldPos;
+
+        if (!this.isLobbyOpen && !this.isRewardModalOpen && !this.isGameOver && !this.isControlsGuideOpen) {
+          if (mode === 'station' && moved && this.connectingFromStation) {
+            const target = this.findStationAt(worldPos, true);
+            if (target && target.id !== this.connectingFromStation.id) {
+              this.connectStations(this.connectingFromStation, target);
+              this.cancelConnecting();
+            }
+          } else if (mode === 'delete_or_pan' && !moved && this.isDeleteMode) {
+            const seg = this.findLineSegmentAt(worldPos, true);
+            if (seg) {
+              this.deleteLineFromSegment(seg);
+            }
+          } else if (mode === 'pan' && !moved) {
+            if (this.connectingFromStation) {
+              this.cancelConnecting();
+            }
+            this.selectedStation = null;
+            this.updateInspector();
+          }
+        }
+
+        this.hoveredStation = null;
+        this.hoveredDeleteSegment = null;
+        this.touchState.mode = 'none';
+        this.touchState.startStation = null;
+        this.touchState.moved = false;
+      };
+
+      this.canvas.addEventListener('touchend', finishTouch, { passive: false });
+      this.canvas.addEventListener('touchcancel', finishTouch, { passive: false });
 
       this.canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -4371,6 +4640,17 @@
 
       // 키보드 단축키: Shift/Ctrl+(숫자) 1~10배속, Q(시작점)/E(종점)+숫자 3배 강조, Z 취소 / R 복구
       window.addEventListener('keydown', (e) => {
+        if (this.isLobbyOpen) {
+          if (e.key === 'Escape') {
+            const stepPlatform = document.getElementById('lobbyStepPlatform');
+            if (stepPlatform && !stepPlatform.classList.contains('hidden')) {
+              e.preventDefault();
+              this.showLobbyStep('mode');
+            }
+          }
+          return;
+        }
+
         if (this.isControlsGuideOpen) {
           // 최초 실행 시에는 '시작하기' 버튼을 눌러야 게임 및 타이머가 시작됨
           if (!this.hasGameStarted) {
@@ -4514,6 +4794,59 @@
     }
 
     bindUIButtons() {
+      const btnLobbyCasual = document.getElementById('btnLobbyCasual');
+      if (btnLobbyCasual) {
+        btnLobbyCasual.onclick = () => {
+          this.sfx.init();
+          this.sfx.play('click');
+          this.showLobbyStep('platform');
+        };
+      }
+      const btnLobbySandbox = document.getElementById('btnLobbySandbox');
+      if (btnLobbySandbox) {
+        btnLobbySandbox.onclick = () => {
+          this.sfx.init();
+          this.sfx.play('click');
+          this.enterFromLobby('sandbox', 'pc');
+        };
+      }
+      const btnLobbyBack = document.getElementById('btnLobbyBack');
+      if (btnLobbyBack) {
+        btnLobbyBack.onclick = () => {
+          this.sfx.play('click');
+          this.showLobbyStep('mode');
+        };
+      }
+      const btnLobbyPlatformPC = document.getElementById('btnLobbyPlatformPC');
+      if (btnLobbyPlatformPC) {
+        btnLobbyPlatformPC.onclick = () => {
+          this.sfx.init();
+          this.sfx.play('click');
+          this.enterFromLobby('casual', 'pc');
+        };
+      }
+      const btnLobbyPlatformMobile = document.getElementById('btnLobbyPlatformMobile');
+      if (btnLobbyPlatformMobile) {
+        btnLobbyPlatformMobile.onclick = () => {
+          this.sfx.init();
+          this.sfx.play('click');
+          this.enterFromLobby('casual', 'mobile');
+        };
+      }
+      const btnToolLobby = document.getElementById('btnToolLobby');
+      if (btnToolLobby) {
+        btnToolLobby.onclick = () => this.returnToLobby();
+      }
+      const btnGuideBackLobby = document.getElementById('btnGuideBackLobby');
+      if (btnGuideBackLobby) {
+        btnGuideBackLobby.onclick = () => this.returnToLobby();
+      }
+      const btnGameOverLobby = document.getElementById('btnGameOverLobby');
+      if (btnGameOverLobby) {
+        btnGameOverLobby.onclick = () => this.returnToLobby();
+      }
+      this.bindSandboxAdminButtons();
+
       const warningBanner = document.getElementById('warningBanner');
       if (warningBanner) {
         warningBanner.onclick = (e) => {
@@ -4567,6 +4900,20 @@
       document.getElementById('btnUndo').onclick = () => this.undo();
       document.getElementById('btnRedo').onclick = () => this.redo();
       document.getElementById('btnCenterCam').onclick = () => this.centerCamera();
+      const btnZoomIn = document.getElementById('btnZoomIn');
+      if (btnZoomIn) {
+        btnZoomIn.onclick = () => {
+          this.applyZoomByFactor(1.18);
+          this.sfx.play('click');
+        };
+      }
+      const btnZoomOut = document.getElementById('btnZoomOut');
+      if (btnZoomOut) {
+        btnZoomOut.onclick = () => {
+          this.applyZoomByFactor(0.84);
+          this.sfx.play('click');
+        };
+      }
 
       document.getElementById('btnAudioToggle').onclick = () => {
         const on = this.sfx.toggle();
@@ -4650,12 +4997,21 @@
       };
     }
 
-    findStationAt(worldPos) {
-      const r = CONFIG.station.radius + 12;
+    findStationAt(worldPos, isTouch = false) {
+      const touchMode = isTouch || this.platformMode === 'mobile';
+      const r = touchMode
+        ? Math.max(CONFIG.station.radius + 22, (CONFIG.station.radius + 14) / Math.min(1, Math.max(0.35, this.camera.zoom)))
+        : (CONFIG.station.radius + 12);
+      let best = null;
+      let bestDist = r;
       for (const st of this.stations) {
-        if (Geometry.dist(worldPos, st.position) < r) return st;
+        const d = Geometry.dist(worldPos, st.position);
+        if (d < bestDist) {
+          bestDist = d;
+          best = st;
+        }
       }
-      return null;
+      return best;
     }
 
     cancelConnecting() {
@@ -4676,7 +5032,9 @@
       const modeLabel = plan.branchedFromCircular
         ? `${plan.lineName} 분기 (${plan.branchedFromCircular} 유지)`
         : plan.lineName;
-      text.textContent = `${station.name} → ${modeLabel} 연결 중 · 숫자 키(1~${this.availableLines}) 호선 변경 · ESC 취소`;
+      text.textContent = (this.isTouchDevice || this.platformMode === 'mobile')
+        ? `${station.name} → ${modeLabel} 연결 중 · 대상 역 탭/드래그`
+        : `${station.name} → ${modeLabel} 연결 중 · 숫자 키(1~${this.availableLines}) 호선 변경 · ESC 취소`;
       banner.classList.remove('hidden');
     }
 
@@ -4685,9 +5043,9 @@
       this.camera.x = this.playArea.centerX;
       this.camera.y = this.playArea.centerY;
       if (resetZoom) {
-        this.camera.zoom = 0.95;
+        this.camera.zoom = this.getDefaultZoom();
         const zoomDisplay = document.getElementById('zoomLevelDisplay');
-        if (zoomDisplay) zoomDisplay.textContent = '95%';
+        if (zoomDisplay) zoomDisplay.textContent = `${Math.round(this.camera.zoom * 100)}%`;
       }
       this.showToast('카메라 중앙 정렬');
     }
@@ -4696,6 +5054,314 @@
       this.isPaused = !this.isPaused;
       document.getElementById('btnPause').classList.toggle('active', this.isPaused);
       this.showToast(this.isPaused ? '일시정지' : '운행 재개');
+    }
+
+    applyModeAndPlatform(gameMode, platformMode) {
+      this.gameMode = gameMode === 'sandbox' ? 'sandbox' : 'casual';
+      this.platformMode = platformMode === 'mobile' ? 'mobile' : 'pc';
+
+      document.body.classList.toggle('mode-sandbox', this.gameMode === 'sandbox');
+      document.body.classList.toggle('mode-casual', this.gameMode !== 'sandbox');
+      document.body.classList.toggle('platform-mobile', this.platformMode === 'mobile');
+      document.body.classList.toggle('platform-pc', this.platformMode !== 'mobile');
+
+      const badge = document.getElementById('hudModeBadge');
+      if (badge) {
+        if (this.gameMode === 'sandbox') {
+          badge.textContent = '샌드박스';
+        } else {
+          badge.textContent = this.platformMode === 'mobile' ? '캐주얼 · 모바일' : '캐주얼 · PC';
+        }
+      }
+
+      const adminPanel = document.getElementById('sandboxAdminPanel');
+      if (adminPanel) {
+        const showAdmin = this.gameMode === 'sandbox' && !this.isLobbyOpen;
+        adminPanel.classList.toggle('hidden', !showAdmin);
+      }
+    }
+
+    bindSandboxAdminButtons() {
+      const panel = document.getElementById('sandboxAdminPanel');
+      if (!panel) return;
+      panel.addEventListener('mousedown', (e) => e.stopPropagation());
+      panel.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+
+      const header = document.getElementById('sandboxAdminHeader');
+      const toggleIcon = document.getElementById('sandboxAdminToggleIcon');
+      if (header) {
+        header.onclick = () => {
+          const collapsed = panel.classList.toggle('is-collapsed');
+          if (toggleIcon) toggleIcon.textContent = collapsed ? '▸' : '▾';
+          this.sfx.play('click');
+        };
+      }
+
+      const onClick = (id, fn) => {
+        const el = document.getElementById(id);
+        if (el) el.onclick = () => {
+          if (this.gameMode !== 'sandbox') return;
+          if (this.isControlsGuideOpen) this.closeControlsGuide(true);
+          fn();
+          this.updateHUD();
+        };
+      };
+
+      // 역 1개 / 5개 추가
+      onClick('admAddStation1', () => {
+        const st = this.spawnNewStation('관리자 추가');
+        if (st) {
+          this.focusCameraOnPosition(st.position, { stationId: st.id, color: st.color || '#15529E' });
+        } else {
+          this.showToast('[관리자] 현재 맵에 여유 공간이 부족합니다 (+7일 맵 확장을 눌러보세요).');
+        }
+      });
+
+      onClick('admAddStation5', () => {
+        let added = 0;
+        for (let i = 0; i < 5; i++) {
+          if (this.spawnNewStation('관리자 일괄 추가')) added++;
+        }
+        this.showToast(`[관리자] 역 ${added}개 추가 완료 (총 ${this.stations.length}개)`);
+      });
+
+      // 화면 밖 미연결 역 생성
+      onClick('admOffscreenSt', () => {
+        const step = CONFIG.grid.cellSizePx || 16;
+        const offX = Math.round((this.camera.x + (this.canvas.width * 0.65) / this.camera.zoom) / step) * step;
+        const offY = Math.round((this.camera.y - (this.canvas.height * 0.34) / this.camera.zoom) / step) * step;
+        const num = this.stations.length + 1;
+        const shapes = [SHAPES.CIRCLE, SHAPES.TRIANGLE, SHAPES.SQUARE];
+        const colors = CONFIG.colors.stationColors;
+        const newSt = {
+          id: `s_${String(num).padStart(3, '0')}`,
+          name: `역 ${String(num).padStart(2, '0')}`,
+          position: { x: offX, y: offY },
+          shape: shapes[num % 3],
+          color: colors[num % colors.length],
+          passengers: [
+            { id: `sp1_${Date.now()}`, targetShape: SHAPES.CIRCLE, targetColor: colors[0], spawnTime: this.simTime },
+            { id: `sp2_${Date.now()}`, targetShape: SHAPES.TRIANGLE, targetColor: colors[1], spawnTime: this.simTime },
+            { id: `sp3_${Date.now()}`, targetShape: SHAPES.SQUARE, targetColor: colors[2], spawnTime: this.simTime }
+          ],
+          connectedLineIds: [],
+          warningStage: 0
+        };
+        this.stations.push(newSt);
+        this.sfx.play('click');
+        this.showToast(`[관리자] 화면 밖 미연결 ${newSt.name} 생성 완료 (가장자리 방향 화살표 확인)`);
+      });
+
+      // 전체 승객 비우기
+      onClick('admClearAllPax', () => {
+        for (const st of this.stations) {
+          st.passengers = [];
+          st.overflowTimer = 0;
+          st.warningStage = 0;
+        }
+        this.updateWarningBanner();
+        this.sfx.play('click');
+        this.showToast('[관리자] 모든 역 대기 승객 0명 초기화');
+      });
+
+      // 먼 역 38명 / 39명 경고 생성
+      const triggerFarWarning = (targetCount) => {
+        if (this.stations.length === 0) return;
+        let farSt = this.stations[0];
+        let bestDist = -1;
+        for (const st of this.stations) {
+          const d = Math.hypot(st.position.x - this.camera.x, st.position.y - this.camera.y);
+          if (d > bestDist) {
+            bestDist = d;
+            farSt = st;
+          }
+        }
+        const shapes = [SHAPES.CIRCLE, SHAPES.TRIANGLE, SHAPES.SQUARE];
+        const colors = CONFIG.colors.stationColors;
+        while (farSt.passengers.length < targetCount) {
+          farSt.passengers.push({
+            id: `aw_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            targetShape: shapes[farSt.passengers.length % 3],
+            targetColor: colors[farSt.passengers.length % colors.length],
+            spawnTime: this.simTime
+          });
+        }
+        this.camera.x = farSt.position.x > this.playArea.centerX ? farSt.position.x - 860 : farSt.position.x + 860;
+        this.camera.y = farSt.position.y;
+        this.tickCongestion(0);
+        this.showToast(`[관리자] ${farSt.name} ${targetCount}명 경고 생성 — 상단 배너 클릭 시 이동`);
+      };
+      onClick('admWarn38', () => triggerFarWarning(38));
+      onClick('admWarn39', () => triggerFarWarning(39));
+
+      // 호선 +1 / 전 노선 열차 +1 / 다리·터널 +10 / 주간 보급 팝업
+      onClick('admAddLine', () => {
+        this.availableLines += 1;
+        this.availableTrains += 1;
+        this.activeLineSlot = this.availableLines;
+        this.lineSlotPage = Math.floor((this.availableLines - 1) / 10);
+        this._renderedSlotCount = -1;
+        this._renderedSlotPage = -1;
+        this.sfx.play('click');
+        this.showToast(`[관리자] ${this.availableLines}호선 슬롯 및 열차 +1 추가`);
+      });
+
+      onClick('admAddTrainsAll', () => {
+        const valid = this.lines.filter(l => l.stationIds.length >= 2);
+        if (valid.length === 0) {
+          this.extraPendingTrains += 1;
+          this.showToast('[관리자] 개통 노선이 없어 예비 열차 +1 확보');
+        } else {
+          for (const line of valid) {
+            this.spawnTrainOnLine(line, false, true);
+          }
+          this.showToast(`[관리자] 운행 중인 ${valid.length}개 노선 전체에 열차 +1씩 투입`);
+        }
+        this.sfx.play('click');
+      });
+
+      onClick('admAddInfra', () => {
+        this.availableBridges += 10;
+        this.availableTunnels += 10;
+        this.sfx.play('click');
+        this.showToast('[관리자] 다리 +10 · 터널 +10 지급 완료');
+      });
+
+      onClick('admOpenWeekly', () => {
+        this.openWeeklyRewardModal(Math.max(1, this.playArea.expansionWeek + 1));
+      });
+
+      // +1일 / +7일 스킵 / 3주차+이스터에그 / 이스터에그 초기화
+      onClick('admSkip1Day', () => {
+        this.simTime += 86400;
+        this.tickDayRollover();
+        this.tickInfraSupply();
+        this.tickStationSpawn();
+        this.tickWeeklyCycle();
+        this.sfx.play('click');
+        this.showToast(`[관리자] +1일 스킵 완료 (Day ${this.getCurrentDay()})`);
+      });
+
+      onClick('admSkip7Days', () => {
+        this.simTime += 7 * 86400;
+        this.tickDayRollover();
+        this.tickInfraSupply();
+        this.tickStationSpawn();
+        this.tickWeeklyCycle();
+        this.sfx.play('click');
+        this.showToast(`[관리자] +7일 스킵 완료 (Day ${this.getCurrentDay()} · ${this.playArea.expansionWeek}주차)`);
+      });
+
+      onClick('admWeek3Egg', () => {
+        if (this.playArea.expansionWeek < this.easterEggUnlockWeek) {
+          this.playArea.expansionWeek = this.easterEggUnlockWeek;
+          const factor = Math.pow(1 + CONFIG.simulation.mapExpansionRate, this.easterEggUnlockWeek);
+          this.playArea.width = Math.round(CONFIG.playArea.width * factor);
+          this.playArea.height = Math.round(CONFIG.playArea.height * factor);
+          this.extendRiverToMapEdge();
+        }
+        const rect = this.getEasterEggRect();
+        if (rect) {
+          this.focusCameraOnPosition({ x: rect.cx - 80, y: rect.cy + 60 }, { duration: 400 });
+          this.sfx.play('click');
+          this.showToast('[관리자] 3주차(21일) 맵 우측 상단 이스터에그 로고로 이동');
+        }
+      });
+
+      onClick('admResetEgg', () => {
+        this.easterEggClaimed = false;
+        this.sfx.play('click');
+        this.showToast('[관리자] 이스터에그 수령 상태 초기화 완료');
+      });
+
+      onClick('admResetSandbox', () => {
+        const goModal = document.getElementById('gameOverModal');
+        if (goModal) goModal.classList.add('hidden');
+        this.isGameOver = false;
+        this.initMap();
+        this.centerCamera(true);
+        this.sfx.play('click');
+        this.showToast('[관리자] 기본 3역 · 3호선 초기 상태로 리셋 완료');
+      });
+    }
+
+    updateSandboxAdminStats() {
+      if (this.gameMode !== 'sandbox') return;
+      const stEl = document.getElementById('admStatStations');
+      if (!stEl) return;
+      const totalTrains = this.availableTrains + this.extraPendingTrains + this.trains.length;
+      stEl.textContent = String(this.stations.length);
+      document.getElementById('admStatLines').textContent = `${this.lines.length}/${this.availableLines}`;
+      document.getElementById('admStatTrains').textContent = String(totalTrains);
+      document.getElementById('admStatWeek').textContent = `${this.playArea.expansionWeek}주`;
+      document.getElementById('admStatInfra').textContent = `${this.availableBridges}/${this.availableTunnels}`;
+      document.getElementById('admStatSpeed').textContent = `${this.speed}x`;
+    }
+
+    showLobbyStep(step) {
+      const stepMode = document.getElementById('lobbyStepMode');
+      const stepPlatform = document.getElementById('lobbyStepPlatform');
+      if (!stepMode || !stepPlatform) return;
+      const showPlatform = step === 'platform';
+      stepMode.classList.toggle('hidden', showPlatform);
+      stepPlatform.classList.toggle('hidden', !showPlatform);
+    }
+
+    enterFromLobby(gameMode, platformMode) {
+      const lobbyModal = document.getElementById('lobbyModal');
+      if (lobbyModal) lobbyModal.classList.add('hidden');
+      this.isLobbyOpen = false;
+      this.applyModeAndPlatform(gameMode, platformMode);
+
+      const adminPanel = document.getElementById('sandboxAdminPanel');
+      if (adminPanel) {
+        adminPanel.classList.remove('is-collapsed');
+        const toggleIcon = document.getElementById('sandboxAdminToggleIcon');
+        if (toggleIcon) toggleIcon.textContent = '▾';
+      }
+
+      this.isPaused = false;
+      const btnPause = document.getElementById('btnPause');
+      if (btnPause) btnPause.classList.remove('active');
+
+      this.hasGameStarted = false;
+      this.initMap();
+      this.centerCamera(true);
+
+      const btnCloseGuideX = document.getElementById('btnCloseControlsGuideX');
+      if (btnCloseGuideX) btnCloseGuideX.classList.add('hidden');
+      const btnGuideBackLobby = document.getElementById('btnGuideBackLobby');
+      if (btnGuideBackLobby) btnGuideBackLobby.classList.remove('hidden');
+      const btnCloseGuide = document.getElementById('btnCloseControlsGuide');
+      if (btnCloseGuide) btnCloseGuide.textContent = '시작하기';
+
+      this.openControlsGuide();
+    }
+
+    returnToLobby() {
+      this.cancelConnecting();
+      if (this.isDeleteMode) this.setDeleteMode(false, false);
+
+      this.hasGameStarted = false;
+      this.isPaused = false;
+      this.isGameOver = false;
+      this.isRewardModalOpen = false;
+      this.isControlsGuideOpen = false;
+      this.isLobbyOpen = true;
+
+      const btnPause = document.getElementById('btnPause');
+      if (btnPause) btnPause.classList.remove('active');
+
+      for (const id of ['controlsGuideModal', 'weeklyRewardModal', 'gameOverModal', 'warningBanner', 'connectingBanner', 'sandboxAdminPanel']) {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      }
+
+      this.showLobbyStep('mode');
+      const lobbyModal = document.getElementById('lobbyModal');
+      if (lobbyModal) lobbyModal.classList.remove('hidden');
+
+      this.sfx.play('click');
     }
 
     openControlsGuide() {
@@ -4717,10 +5383,15 @@
       if (isFirstStart) {
         const btnCloseGuideX = document.getElementById('btnCloseControlsGuideX');
         if (btnCloseGuideX) btnCloseGuideX.classList.remove('hidden');
+        const btnGuideBackLobby = document.getElementById('btnGuideBackLobby');
+        if (btnGuideBackLobby) btnGuideBackLobby.classList.add('hidden');
         const btnCloseGuide = document.getElementById('btnCloseControlsGuide');
         if (btnCloseGuide) btnCloseGuide.textContent = '계속하기';
         this.sfx.play('click');
-        this.showToast('운행이 시작되었습니다. 언제든 좌측 도움말(H)로 확인할 수 있습니다.');
+        const modeText = this.gameMode === 'sandbox'
+          ? '샌드박스 모드 운행이 시작되었습니다.'
+          : (this.platformMode === 'mobile' ? '캐주얼(모바일) 운행이 시작되었습니다.' : '캐주얼(PC) 운행이 시작되었습니다.');
+        this.showToast(`${modeText} 언제든 좌측 도움말(H)로 확인할 수 있습니다.`);
       }
     }
 
@@ -4900,6 +5571,7 @@
 
       this.updateWarningBanner();
       this.updateInspector();
+      this.updateSandboxAdminStats();
     }
 
     updateInspector() {

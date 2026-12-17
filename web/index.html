@@ -2,11 +2,14 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-  <title>노드라인 (Nodeline) v1.4.5</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>노드라인 (Nodeline) v1.5.0</title>
   <meta name="application-name" content="노드라인 (Nodeline)">
-  <meta name="version" content="1.4.5">
+  <meta name="version" content="1.5.0">
   <meta name="theme-color" content="#F8F6F0">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="icon" href="favicon.ico" sizes="any">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16x16.png">
@@ -34,6 +37,7 @@
         <path d="M10 6V10.25L12.75 12" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <span id="timeDisplay" class="font-mono">Day 0 · 00:00</span>
+      <span id="hudModeBadge" class="badge-mode">캐주얼 · PC</span>
       <span id="mapExpandBadge" class="badge-map hidden" title="주간 지도 확장률">지도 확장</span>
       <span id="rushBadge" class="badge-rush hidden">출근 러시</span>
     </div>
@@ -105,27 +109,27 @@
           <circle cx="3" cy="14" r="2" fill="currentColor"/>
           <circle cx="17" cy="5" r="2" fill="currentColor"/>
         </svg>
-        <span class="tool-hotkey">노선 · L</span>
+        <span class="tool-hotkey">노선<span class="pc-key-suffix"> · L</span></span>
       </button>
       <button id="btnToolDeleteLine" class="btn-tool btn-tool-danger" title="노선 삭제 모드 (X) — 클릭한 노선 구간 삭제 (중간 클릭 시 종점 방향까지 일괄 삭제)">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M4.5 6H15.5M7.5 6V4.5C7.5 3.95 7.95 3.5 8.5 3.5H11.5C12.05 3.5 12.5 3.95 12.5 4.5V6M6 6L6.8 15.5C6.85 16.05 7.3 16.5 7.85 16.5H12.15C12.7 16.5 13.15 16.05 13.2 15.5L14 6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="tool-hotkey">삭제 · X</span>
+        <span class="tool-hotkey">삭제<span class="pc-key-suffix"> · X</span></span>
       </button>
       <button id="btnToolFirstStation" class="btn-tool" title="노선별 시작점 표시 토글 (Q) · Q+숫자(1~9, 0): 현재 페이지 호선 시작점 1초 3배 강조">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M5 17V3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
           <path d="M5 4H15L12.5 7.5L15 11H5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
         </svg>
-        <span class="tool-hotkey">첫 역 · Q</span>
+        <span class="tool-hotkey">첫 역<span class="pc-key-suffix"> · Q</span></span>
       </button>
       <button id="btnToolLastStation" class="btn-tool" title="노선별 종점 표시 토글 (E) · E+숫자(1~9, 0): 현재 페이지 호선 종점 1초 3배 강조">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M10 2.5C6.96 2.5 4.5 4.96 4.5 8C4.5 12.25 10 17.5 10 17.5C10 17.5 15.5 12.25 15.5 8C15.5 4.96 13.04 2.5 10 2.5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
           <circle cx="10" cy="8" r="2.2" stroke="currentColor" stroke-width="1.6"/>
         </svg>
-        <span class="tool-hotkey">종점 · E</span>
+        <span class="tool-hotkey">종점<span class="pc-key-suffix"> · E</span></span>
       </button>
     </div>
 
@@ -137,7 +141,7 @@
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M2 13H18M4 13V8M16 13V8M4 9C6.5 12 13.5 12 16 9M2 16C4.5 15 6.5 17 10 16C13.5 15 15.5 17 18 16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
-        <span class="tool-hotkey">다리 · B</span>
+        <span class="tool-hotkey">다리<span class="pc-key-suffix"> · B</span></span>
       </button>
       <button id="btnToolTunnel" class="btn-tool" title="보유 터널 (T) — 산 통과 시 자동 건설">
         <span id="railTunnelCount" class="tool-count-badge font-mono">1</span>
@@ -145,7 +149,7 @@
           <path d="M3 16V10C3 6.134 6.134 3 10 3C13.866 3 17 6.134 17 10V16M1.5 16H18.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
           <path d="M6.5 16V10.5C6.5 8.567 8.067 7 10 7C11.933 7 13.5 8.567 13.5 10.5V16" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5"/>
         </svg>
-        <span class="tool-hotkey">터널 · T</span>
+        <span class="tool-hotkey">터널<span class="pc-key-suffix"> · T</span></span>
       </button>
     </div>
 
@@ -157,14 +161,14 @@
           <path d="M7.5 6L3.5 10L7.5 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M4 10H12.5C14.709 10 16.5 11.791 16.5 14V14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-        <span class="tool-hotkey">취소 · Z</span>
+        <span class="tool-hotkey">취소<span class="pc-key-suffix"> · Z</span></span>
       </button>
       <button id="btnRedo" class="btn-tool" title="다시 실행 (R / Ctrl+Y)">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M12.5 6L16.5 10L12.5 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M16 10H7.5C5.291 10 3.5 11.791 3.5 14V14.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-        <span class="tool-hotkey">복구 · R</span>
+        <span class="tool-hotkey">복구<span class="pc-key-suffix"> · R</span></span>
       </button>
       <button id="btnCenterCam" class="btn-tool" title="카메라 중앙 정렬 (C / Home)">
         <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -172,7 +176,7 @@
           <circle cx="10" cy="10" r="1.5" fill="currentColor"/>
           <path d="M10 2.5V4.5M10 15.5V17.5M2.5 10H4.5M15.5 10H17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
         </svg>
-        <span class="tool-hotkey">중앙 · C</span>
+        <span class="tool-hotkey">중앙<span class="pc-key-suffix"> · C</span></span>
       </button>
       <button id="btnAudioToggle" class="btn-tool" title="효과음 전환">
         <svg id="audioSvgOn" class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -189,13 +193,23 @@
 
     <div class="tool-sep"></div>
 
-    <button id="btnToolHelp" class="btn-tool btn-tool-wide" title="조작법 및 게임 가이드 (H / ?)">
-      <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.8"/>
-        <path d="M8.2 7.8C8.2 6.8 9 6 10 6C11 6 11.8 6.8 11.8 7.8C11.8 9.2 10 9.2 10 11M10 13.8V14.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-      </svg>
-      <span class="tool-hotkey">도움말 · H</span>
-    </button>
+    <div class="tool-group">
+      <button id="btnToolHelp" class="btn-tool" title="조작법 및 게임 가이드 (H / ?)">
+        <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <circle cx="10" cy="10" r="7.5" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M8.2 7.8C8.2 6.8 9 6 10 6C11 6 11.8 6.8 11.8 7.8C11.8 9.2 10 9.2 10 11M10 13.8V14.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        </svg>
+        <span class="tool-hotkey">도움<span class="pc-key-suffix"> · H</span></span>
+      </button>
+      <button id="btnToolLobby" class="btn-tool" title="모드 선택 로비로 돌아가기">
+        <svg class="tool-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3.5 9.5L10 4L16.5 9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5.5 8.5V16H14.5V8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8.5 16V12H11.5V16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span class="tool-hotkey">로비</span>
+      </button>
+    </div>
   </aside>
 
   <!-- 혼잡 단계 경고 알림 배너 (37명 1차 · 38명 2차 · 39명 3차 · 클릭 시 해당 역으로 이동) -->
@@ -210,6 +224,69 @@
     <div id="inspectLinePrimary" class="station-info-primary">역 01 (원형) · 대기 0/40명 · 정상</div>
     <div id="inspectLineSecondary" class="station-info-secondary">경유 노선: 없음</div>
   </section>
+
+  <!-- 샌드박스 모드 전용 관리자 패널 (캐주얼 모드에서는 완전 숨김) -->
+  <aside id="sandboxAdminPanel" class="sandbox-admin-panel hidden" aria-label="샌드박스 관리자 패널">
+    <button type="button" id="sandboxAdminHeader" class="sandbox-admin-header" title="클릭하여 관리자 패널 접기/펼치기">
+      <span class="sandbox-admin-title">
+        <svg class="sandbox-admin-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M3.5 6H16.5M3.5 10H16.5M3.5 14H16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          <circle cx="7.5" cy="6" r="2" fill="#FFFFFF" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="13" cy="10" r="2" fill="#FFFFFF" stroke="currentColor" stroke-width="1.7"/>
+          <circle cx="9" cy="14" r="2" fill="#FFFFFF" stroke="currentColor" stroke-width="1.7"/>
+        </svg>
+        <span>관리자 패널 · SANDBOX</span>
+      </span>
+      <span id="sandboxAdminToggleIcon" class="sandbox-admin-toggle">▾</span>
+    </button>
+
+    <div id="sandboxAdminBody" class="sandbox-admin-body">
+      <div class="sandbox-stats-grid font-mono">
+        <div class="sandbox-stat-cell"><span>역</span><strong id="admStatStations">3</strong></div>
+        <div class="sandbox-stat-cell"><span>노선</span><strong id="admStatLines">0/3</strong></div>
+        <div class="sandbox-stat-cell"><span>열차</span><strong id="admStatTrains">1</strong></div>
+        <div class="sandbox-stat-cell"><span>주차</span><strong id="admStatWeek">0주</strong></div>
+        <div class="sandbox-stat-cell"><span>다리/터널</span><strong id="admStatInfra">1/1</strong></div>
+        <div class="sandbox-stat-cell"><span>배속</span><strong id="admStatSpeed">1x</strong></div>
+      </div>
+
+      <div class="sandbox-sec">
+        <div class="sandbox-sec-title">역 &amp; 승객 관리</div>
+        <div class="sandbox-btn-grid">
+          <button type="button" id="admAddStation1" class="sandbox-btn sandbox-btn-primary">+ 역 1개 추가</button>
+          <button type="button" id="admAddStation5" class="sandbox-btn sandbox-btn-primary">+ 역 5개 추가</button>
+          <button type="button" id="admOffscreenSt" class="sandbox-btn">+ 화면 밖 미연결 역</button>
+          <button type="button" id="admClearAllPax" class="sandbox-btn">전체 승객 비우기</button>
+          <button type="button" id="admWarn38" class="sandbox-btn sandbox-btn-warn">먼 역 38명 경고</button>
+          <button type="button" id="admWarn39" class="sandbox-btn sandbox-btn-danger">먼 역 39명 긴급</button>
+        </div>
+      </div>
+
+      <div class="sandbox-sec">
+        <div class="sandbox-sec-title">노선 · 열차 · 자원</div>
+        <div class="sandbox-btn-grid">
+          <button type="button" id="admAddLine" class="sandbox-btn">+ 호선 +1 추가</button>
+          <button type="button" id="admAddTrainsAll" class="sandbox-btn">+ 전 노선 열차 +1</button>
+          <button type="button" id="admAddInfra" class="sandbox-btn">+ 다리·터널 +10</button>
+          <button type="button" id="admOpenWeekly" class="sandbox-btn sandbox-btn-primary">주간 보급 팝업</button>
+        </div>
+      </div>
+
+      <div class="sandbox-sec">
+        <div class="sandbox-sec-title">시간 · 맵 확장 · 이스터에그</div>
+        <div class="sandbox-btn-grid">
+          <button type="button" id="admSkip1Day" class="sandbox-btn">+ 1일 스킵</button>
+          <button type="button" id="admSkip7Days" class="sandbox-btn">+ 7일(맵 확장)</button>
+          <button type="button" id="admWeek3Egg" class="sandbox-btn sandbox-btn-primary">3주차 + 이스터에그</button>
+          <button type="button" id="admResetEgg" class="sandbox-btn">이스터에그 초기화</button>
+        </div>
+      </div>
+
+      <div class="sandbox-sec">
+        <button type="button" id="admResetSandbox" class="sandbox-btn sandbox-btn-danger">기본 3역 · 3호선 초기 상태로 리셋</button>
+      </div>
+    </div>
+  </aside>
 
   <!-- 하단 상태 바 (이벤트 피드 + 배속 제어 + 줌) -->
   <footer class="hud-bottom">
@@ -230,7 +307,11 @@
         <button id="btnSpeed4" class="btn-pill" title="4배속 (Shift+4)">4x</button>
         <button id="btnSpeedCustom" class="btn-pill hidden font-mono" title="현재 배속 (Shift+숫자로 1~10배속 설정)">10x</button>
       </div>
-      <div class="zoom-indicator font-mono" id="zoomLevelDisplay">95%</div>
+      <div class="zoom-control" aria-label="카메라 확대 축소">
+        <button id="btnZoomOut" class="zoom-step-btn font-mono" type="button" title="축소" aria-label="축소">−</button>
+        <div class="zoom-indicator font-mono" id="zoomLevelDisplay">95%</div>
+        <button id="btnZoomIn" class="zoom-step-btn font-mono" type="button" title="확대" aria-label="확대">+</button>
+      </div>
     </div>
   </footer>
 
@@ -244,14 +325,148 @@
     <button id="btnCancelConnect" class="btn-banner-cancel">취소</button>
   </div>
 
+  <!-- 풀스크린 로비 화면 (캐주얼: PC/모바일 선택 · 샌드박스 모드) -->
+  <div id="lobbyModal" class="lobby-screen" role="dialog" aria-labelledby="lobbyTitle">
+    <!-- 배경 장식용 노르딕 지하철 노선 SVG -->
+    <svg class="lobby-bg-lines" viewBox="0 0 1440 900" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <path d="M-60 210 H360 L490 340 H980 L1120 200 H1500" stroke="#15529E" stroke-opacity="0.11" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M-40 690 H420 L580 530 H1020 L1180 690 H1500" stroke="#D84315" stroke-opacity="0.10" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M220 -40 V310 L360 450 H860 L1020 610 V940" stroke="#2E7D32" stroke-opacity="0.09" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="360" cy="210" r="11" fill="#F8F6F0" stroke="#15529E" stroke-opacity="0.22" stroke-width="4"/>
+      <circle cx="980" cy="340" r="11" fill="#F8F6F0" stroke="#15529E" stroke-opacity="0.22" stroke-width="4"/>
+      <circle cx="580" cy="530" r="11" fill="#F8F6F0" stroke="#D84315" stroke-opacity="0.22" stroke-width="4"/>
+      <circle cx="860" cy="450" r="11" fill="#F8F6F0" stroke="#2E7D32" stroke-opacity="0.20" stroke-width="4"/>
+    </svg>
+
+    <div class="lobby-container">
+      <header class="lobby-hero">
+        <img class="lobby-hero-logo" src="icons/icon-192x192.png" width="64" height="64" alt="노드라인 로고">
+        <div class="lobby-hero-copy">
+          <div class="lobby-title-row">
+            <h1 id="lobbyTitle" class="lobby-title">노드라인</h1>
+            <span class="lobby-title-en font-mono">NODELINE</span>
+            <span class="modal-version-badge font-mono">v1.5.0</span>
+          </div>
+          <p class="lobby-subtitle">산과 강 위에 나만의 지하철 노선망을 그리는 힐링 시뮬레이션</p>
+        </div>
+      </header>
+
+      <!-- 1단계: 가로형 모드 선택 바 -->
+      <div id="lobbyStepMode" class="lobby-step">
+        <div class="lobby-step-bar">
+          <span class="lobby-step-label">플레이 모드 선택</span>
+        </div>
+        <div class="lobby-bar-list">
+          <button type="button" id="btnLobbyCasual" class="lobby-wide-bar lobby-bar-casual">
+            <div class="lobby-bar-accent"></div>
+            <div class="lobby-bar-icon">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 17L9.5 8.5L14.5 13.5L20 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="4" cy="17" r="2.2" fill="currentColor"/>
+                <circle cx="9.5" cy="8.5" r="2.2" fill="currentColor"/>
+                <circle cx="14.5" cy="13.5" r="2.2" fill="currentColor"/>
+                <circle cx="20" cy="6" r="2.2" fill="currentColor"/>
+              </svg>
+            </div>
+            <div class="lobby-bar-main">
+              <div class="lobby-bar-head">
+                <span class="lobby-bar-title">캐주얼 모드</span>
+                <span class="lobby-choice-badge">정식 플레이</span>
+              </div>
+              <span class="lobby-bar-desc">역 40명 한도 · 주간 도시 확장과 5종 보급으로 노선을 키워가는 정식 모드 (PC / 모바일 선택)</span>
+            </div>
+            <div class="lobby-bar-action">
+              <span>기기 선택</span>
+              <span class="lobby-bar-arrow">→</span>
+            </div>
+          </button>
+
+          <button type="button" id="btnLobbySandbox" class="lobby-wide-bar lobby-bar-sandbox">
+            <div class="lobby-bar-accent"></div>
+            <div class="lobby-bar-icon">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                <circle cx="9" cy="7" r="2.4" fill="#FFFFFF" stroke="currentColor" stroke-width="2"/>
+                <circle cx="16" cy="12" r="2.4" fill="#FFFFFF" stroke="currentColor" stroke-width="2"/>
+                <circle cx="11" cy="17" r="2.4" fill="#FFFFFF" stroke="currentColor" stroke-width="2"/>
+              </svg>
+            </div>
+            <div class="lobby-bar-main">
+              <div class="lobby-bar-head">
+                <span class="lobby-bar-title">샌드박스 모드</span>
+                <span class="lobby-choice-badge badge-sandbox">자유 실험</span>
+              </div>
+              <span class="lobby-bar-desc">원래 시작 상태(초기 3역·3호선) 그대로 시작하며, 내장 관리자 패널로 역·노선·열차·시간을 자유롭게 실험</span>
+            </div>
+            <div class="lobby-bar-action">
+              <span>바로 시작</span>
+              <span class="lobby-bar-arrow">→</span>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2단계: 캐주얼 모드 PC / 모바일 가로형 선택 바 -->
+      <div id="lobbyStepPlatform" class="lobby-step hidden">
+        <div class="lobby-step-bar">
+          <button type="button" id="btnLobbyBack" class="btn-lobby-back">← 모드 선택으로</button>
+          <span class="lobby-step-label">캐주얼 모드 · 플레이 환경 선택</span>
+        </div>
+        <div class="lobby-bar-list">
+          <button type="button" id="btnLobbyPlatformPC" class="lobby-wide-bar lobby-bar-casual">
+            <div class="lobby-bar-accent"></div>
+            <div class="lobby-bar-icon">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="12.5" rx="2" stroke="currentColor" stroke-width="2"/>
+                <path d="M8.5 20H15.5M12 16.5V20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="lobby-bar-main">
+              <div class="lobby-bar-head">
+                <span class="lobby-bar-title">PC 버전</span>
+                <span class="lobby-choice-badge">키보드 · 마우스</span>
+              </div>
+              <span class="lobby-bar-desc">PC 전용 상단·좌측 HUD, 마우스 정밀 조작과 단축키(1~9·0, Q/E, Z/R, C, X)에 최적화된 데스크톱 버전</span>
+            </div>
+            <div class="lobby-bar-action">
+              <span>PC로 시작</span>
+              <span class="lobby-bar-arrow">→</span>
+            </div>
+          </button>
+
+          <button type="button" id="btnLobbyPlatformMobile" class="lobby-wide-bar lobby-bar-mobile">
+            <div class="lobby-bar-accent"></div>
+            <div class="lobby-bar-icon">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="6.5" y="2.5" width="11" height="19" rx="2.4" stroke="currentColor" stroke-width="2"/>
+                <path d="M10.5 18H13.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+            </div>
+            <div class="lobby-bar-main">
+              <div class="lobby-bar-head">
+                <span class="lobby-bar-title">모바일 버전</span>
+                <span class="lobby-choice-badge badge-mobile">터치 · 핀치 줌</span>
+              </div>
+              <span class="lobby-bar-desc">한 손 탭·드래그 노선 연결, 2손가락 핀치 줌과 하단 도구바로 구성된 스마트폰·태블릿 전용 버전</span>
+            </div>
+            <div class="lobby-bar-action">
+              <span>모바일로 시작</span>
+              <span class="lobby-bar-arrow">→</span>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 시작 조작법 및 게임 가이드 모달 -->
-  <div id="controlsGuideModal" class="modal-overlay">
+  <div id="controlsGuideModal" class="modal-overlay hidden">
     <div class="modal-card modal-card-guide" role="dialog" aria-labelledby="controlsGuideTitle">
       <div class="modal-header-row">
         <div class="modal-brand-row">
           <img class="modal-brand-icon" src="icons/favicon-48x48.png" width="26" height="26" alt="노드라인 아이콘">
           <div class="modal-badge-info">게임 가이드</div>
-          <span class="modal-version-badge font-mono">v1.4.5</span>
+          <span class="modal-version-badge font-mono">v1.5.0</span>
         </div>
         <button id="btnCloseControlsGuideX" class="btn-icon-close" title="닫기 (ESC)" aria-label="닫기">
           <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
@@ -264,8 +479,8 @@
       <p class="modal-desc">미니멀 지하철 네트워크를 건설하고 승객을 원활히 수송하세요.</p>
 
       <div class="guide-grid">
-        <!-- 1. 마우스 조작 -->
-        <div class="guide-box">
+        <!-- 1-PC. 마우스 조작 (PC 버전 전용) -->
+        <div class="guide-box guide-pc-only">
           <div class="guide-box-header">
             <svg class="guide-icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <rect x="5" y="3" width="10" height="14" rx="5" stroke="currentColor" stroke-width="1.8"/>
@@ -276,13 +491,13 @@
           <ul class="guide-list">
             <li><span class="guide-key">좌클릭</span><span>역 클릭 후 다른 역 클릭(또는 드래그)하여 노선 연결</span></li>
             <li><span class="guide-key">우클릭 / 드래그</span><span>빈 공간 드래그로 지도 화면 이동</span></li>
-            <li><span class="guide-key">휠 스크롤</span><span>카메라 줌 인 / 줌 아웃 (40% ~ 280%)</span></li>
+            <li><span class="guide-key">휠 스크롤</span><span>카메라 줌 인 / 줌 아웃 (35% ~ 280%)</span></li>
             <li><span class="guide-key">우클릭 / ESC</span><span>노선 연결 작업 즉시 취소</span></li>
           </ul>
         </div>
 
-        <!-- 2. 단축키 조작 -->
-        <div class="guide-box">
+        <!-- 2-PC. 단축키 조작 (PC 버전 전용) -->
+        <div class="guide-box guide-pc-only">
           <div class="guide-box-header">
             <svg class="guide-icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <rect x="2.5" y="4.5" width="15" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
@@ -300,6 +515,24 @@
             <li><span class="guide-key">Q · E (+1~9, 0)</span><span>시작점(Q)·종점(E) 전체 토글 · 누른 채 숫자 입력 시 현재 페이지 호선 1초간 3배 강조</span></li>
             <li><span class="guide-key">X · Delete</span><span>노선 삭제 모드(X, 선로 클릭 시 해당 구간~종점까지 삭제) · 호선 전체 철거(Delete)</span></li>
             <li><span class="guide-key">C · Home</span><span>중앙 정렬</span> · <span class="guide-key">Z · R</span><span>실행 취소/복구</span></li>
+          </ul>
+        </div>
+
+        <!-- 1-Mobile. 터치 조작 (모바일 버전 전용) -->
+        <div class="guide-box guide-mobile-only">
+          <div class="guide-box-header">
+            <svg class="guide-icon-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <rect x="5.5" y="2.5" width="9" height="15" rx="2" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M8.8 14.8H11.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
+            <span class="guide-box-title">모바일 터치 조작</span>
+          </div>
+          <ul class="guide-list">
+            <li><span class="guide-key">역 탭 / 드래그</span><span>시작 역 탭 후 대상 역 탭(또는 드래그)으로 노선 연결</span></li>
+            <li><span class="guide-key">1손가락 드래그</span><span>빈 공간 드래그로 지도 이동 (연결 중에도 이동 유지)</span></li>
+            <li><span class="guide-key">핀치 / ± 버튼</span><span>2손가락 핀치 또는 하단 − / + 버튼으로 줌 인·아웃</span></li>
+            <li><span class="guide-key">삭제 모드 탭</span><span>하단 삭제 선택 후 없앨 선로를 탭해 종점 방향까지 삭제</span></li>
+            <li><span class="guide-key">화살표 · 경고 탭</span><span>화면 밖 미연결 역 화살표·경고 배너 탭 시 즉시 이동</span></li>
           </ul>
         </div>
 
@@ -361,7 +594,8 @@
         </div>
       </div>
 
-      <div class="modal-footer-row">
+      <div class="modal-footer-row modal-footer-actions">
+        <button type="button" id="btnGuideBackLobby" class="btn-modal-secondary">← 로비로</button>
         <button id="btnCloseControlsGuide" class="btn-modal-primary">시작하기</button>
       </div>
     </div>
@@ -451,7 +685,10 @@
         </div>
       </div>
 
-      <button id="btnRestartGame" class="btn-modal-primary">새 게임 시작</button>
+      <div class="modal-footer-actions">
+        <button type="button" id="btnGameOverLobby" class="btn-modal-secondary">로비로 돌아가기</button>
+        <button id="btnRestartGame" class="btn-modal-primary">새 게임 시작</button>
+      </div>
     </div>
   </div>
 
